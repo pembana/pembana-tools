@@ -10,6 +10,9 @@
 	<artifactId>pembana-font-tools</artifactId>
 	<name>Pembana™ Font Tools</name>
 	<description>Export static TrueType and OpenType fonts from variable WOFF2, TTF and OTF files in pure Java.</description>
+	<properties>
+		<openpdf.version>3.0.7</openpdf.version>
+	</properties>
 	<dependencies>
 		<dependency>
 			<groupId>org.junit.jupiter</groupId>
@@ -19,6 +22,12 @@
 		<dependency>
 			<groupId>org.assertj</groupId>
 			<artifactId>assertj-core</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>com.github.librepdf</groupId>
+			<artifactId>openpdf</artifactId>
+			<version>${openpdf.version}</version>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>

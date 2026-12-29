@@ -27,12 +27,17 @@ jobs:
           distribution: temurin
           cache: maven
       - name: Build, test and check coverage
-        run: ./mvnw --batch-mode --no-transfer-progress clean verify
+        run: ./mvnw --batch-mode --no-transfer-progress -Djava.awt.headless=true clean verify
       - name: Check the font artifacts and run the packaged CLI
         shell: bash
         run: |
           set -euo pipefail
           module=pembana-font-tools
+          test -s "$module/target/dependencies.txt"
+          if grep -E ':(compile|runtime)( |$)' "$module/target/dependencies.txt"; then
+            echo "Unexpected runtime dependency in $module"
+            exit 1
+          fi
           set -- "$module"/target/pembana-font-tools-*.jar
           test "$#" -eq 3
           for archive in "$@"; do
