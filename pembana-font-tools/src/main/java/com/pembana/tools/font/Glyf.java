@@ -317,9 +317,7 @@ final class Glyf {
 		Points all = new Points(count, 0);
 		int pos = 0;
 		for (int i = 0; i < n; i++) {
-			double dx = (double) Math.round(offsets.x[i]);
-			double dy = (double) Math.round(offsets.y[i]);
-			place(parts[i], in, starts[i], dx, dy, all, pos);
+			place(parts[i], in, starts[i], offsets.x[i], offsets.y[i], all, pos);
 			pos += parts[i].size();
 		}
 		for (int i = 0; i < LEFT; i++) {
@@ -420,16 +418,30 @@ final class Glyf {
 			dx = destination.x[to] - destination.x[pos + own];
 			dy = destination.y[to] - destination.y[pos + own];
 		}
-		else if ((flags & 0x1800) == 0x800) {
-
-			dx *= Math.sqrt(a * a + b * b);
-			dy *= Math.sqrt(c * c + d * d);
+		else {
+			boolean scaled = (flags & 0x1800) == 0x800;
+			dx = componentOffset(dx, scaled, a, b);
+			dy = componentOffset(dy, scaled, c, d);
 		}
 		for (int i = 0; i < part.size(); i++) {
 
 			destination.x[pos + i] += dx;
 			destination.y[pos + i] += dy;
 		}
+	}
+
+	/**
+	 * Round the shift to the same whole units written to the font. If the component
+	 * also scales its offsets, multiply by the length of the transformed axis.
+	 * @param offset shift along one axis before rounding
+	 * @param scaled whether the component's scale applies to this shift
+	 * @param x horizontal part of the transformed unit vector
+	 * @param y vertical part of the transformed unit vector
+	 * @return the shift to use when placing the component
+	 */
+	private static double componentOffset(double offset, boolean scaled, double x, double y) {
+		double shift = StaticFont.signed(offset);
+		return scaled ? shift * Math.sqrt(x * x + y * y) : shift;
 	}
 
 
