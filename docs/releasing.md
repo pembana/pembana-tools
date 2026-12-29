@@ -54,15 +54,18 @@ one of the following combinations.
 
 | Mode | Release version | Next snapshot version | Result when live |
 | --- | --- | --- | --- |
-| `release` | `1.0.0-M1` | `1.0.0-SNAPSHOT` | Milestone and GitHub prerelease |
-| `release` | `1.0.0-RC1` | `1.0.0-SNAPSHOT` | Release candidate and GitHub prerelease |
+| `release` | `1.0.0-M1` | Leave empty | Milestone and GitHub prerelease |
+| `release` | `1.0.0-RC1` | Leave empty | Release candidate and GitHub prerelease |
 | `release` | `1.0.0` | `1.0.1-SNAPSHOT` | Stable release |
 | `snapshot` | Leave empty | Leave empty | Timestamped development build only |
 
-Both versions are required in release mode. The release base must match the
-current snapshot. The next development version can retain that base for a
-milestone or RC and must advance for a stable release. Snapshot mode uses the
-committed snapshot version and leaves Git refs and the changelog alone.
+In release mode, enter a release version matching the current snapshot
+base. For milestones and RCs, leave **next-snapshot-version** blank to keep
+the snapshot from the root POM (`1.0.0-SNAPSHOT` in these examples), or
+enter a later snapshot. Stable releases require a later snapshot. The
+workflow resolves the value during preparation and shows it in the run
+summary. In snapshot mode, leave both fields blank. The workflow uses the
+committed snapshot and leaves Git refs and the changelog alone.
 
 Review the source revision, CI results, release notes and the `signed-*`
 artifact. A dry run signs locally on the runner and stores workflow artifacts.

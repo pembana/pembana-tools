@@ -33,7 +33,7 @@ jobs:
         with:
           fetch-depth: ${{ inputs.release-artifact-id != '' && '0' || '1' }}
           persist-credentials: false
-      - uses: pembana/maven-release-action/checkout@05236f44a123c2ba3cbee82b63b3e09fbeced3d4f1d7367624dcf98d14eac8e2
+      - uses: pembana/maven-release-action/checkout@4aff9e7478f228c05dcdc4aab1e41c0564c5325880b67b7b0e781d41706b69f7
         if: inputs.release-artifact-id != ''
         with:
           artifact-id: ${{ inputs.release-artifact-id }}

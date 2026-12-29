@@ -10,10 +10,10 @@ on:
         required: true
         default: release
       release-version:
-        description: Release version (e.g. 1.0.0-M1). Leave empty for snapshots.
+        description: Release version (e.g. 1.0.0-M1). Leave both version fields blank in snapshot mode.
         type: string
       next-snapshot-version:
-        description: Next development version (e.g. 1.0.0-SNAPSHOT). Leave empty for snapshots.
+        description: Next development version. Blank keeps the current snapshot for milestones and RCs. Required for stable releases.
         type: string
       dry-run:
         description: Verify and sign without uploading to Central, pushing refs or publishing notes
@@ -32,7 +32,7 @@ jobs:
   prepare:
     name: Prepare publication from main
     if: github.repository == 'pembana/pembana-tools' && github.ref == 'refs/heads/main'
-    uses: pembana/maven-release-action/.github/workflows/prepare.yml@05236f44a123c2ba3cbee82b63b3e09fbeced3d4f1d7367624dcf98d14eac8e2
+    uses: pembana/maven-release-action/.github/workflows/prepare.yml@4aff9e7478f228c05dcdc4aab1e41c0564c5325880b67b7b0e781d41706b69f7
     secrets:
       JRELEASER_GPG_SECRET_KEY: ${{ inputs.mode == 'release' && secrets.JRELEASER_GPG_SECRET_KEY || '' }}
       JRELEASER_GPG_PASSPHRASE: ${{ inputs.mode == 'release' && secrets.JRELEASER_GPG_PASSPHRASE || '' }}
@@ -55,7 +55,7 @@ jobs:
     needs: [prepare, compatibility]
     permissions:
       contents: write
-    uses: pembana/maven-release-action/.github/workflows/publish.yml@05236f44a123c2ba3cbee82b63b3e09fbeced3d4f1d7367624dcf98d14eac8e2
+    uses: pembana/maven-release-action/.github/workflows/publish.yml@4aff9e7478f228c05dcdc4aab1e41c0564c5325880b67b7b0e781d41706b69f7
     secrets:
       JRELEASER_GPG_SECRET_KEY: ${{ secrets.JRELEASER_GPG_SECRET_KEY }}
       JRELEASER_GPG_PASSPHRASE: ${{ secrets.JRELEASER_GPG_PASSPHRASE }}
