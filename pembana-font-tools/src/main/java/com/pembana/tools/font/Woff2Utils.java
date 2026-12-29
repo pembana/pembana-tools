@@ -31,23 +31,39 @@ import com.pembana.tools.font.internal.brotli.BrotliDecoder;
  */
 abstract class Woff2Utils {
 
+	/** The four bytes spelling {@code wOF2} at the start of a WOFF2 file. */
 	private static final int SIGNATURE = 0x774F4632;
 
+	/** The {@code ttcf} marker identifies a collection of fonts, which this reader rejects. */
 	private static final int COLLECTION = 0x74746366;
 
+	/** Four-character table names in the order used by WOFF2's compact numeric identifiers. */
 	private static final String TAGS = "cmapheadhheahmtxmaxpnameOS/2postcvt fpgmglyflocaprepCFF" +
 			" VORGEBDTEBLCgasphdmxkernLTSHPCLTVDMXvheavmtxBASEGDEFGPOSGSUBEBSCJSTFMATHCBDTCBLCCOLRCPALSVG" +
 			" sbixacntavarbdatblocbslncvarfdscfeatfmtxfvargvar" +
 			"hstyjustlcarmortmorxopbdproptrakZapfSilfGlatGlocFeatSill";
 
 
+	/** Keep WOFF2 detection and decoding available as static operations. */
 	private Woff2Utils() {
 	}
 
+	/**
+	 * Check the file header so the file name and extension do not affect format detection.
+	 * @param file source font bytes
+	 * @return whether the first four bytes spell {@code wOF2}
+	 */
 	static boolean matches(byte[] file) {
 		return file.length >= 4 && new Bytes(file).i32(0) == SIGNATURE;
 	}
 
+	/**
+	 * Read the table directory, decompress the shared Brotli stream and split it back into font
+	 * tables. Some tables need further reconstruction before use.
+	 * @param file a single WOFF2 font
+	 * @param limits size limits for the decoded data
+	 * @return the restored tables indexed by name
+	 */
 	static Tables decode(byte[] file, FontLimits limits) {
 		Stream in = new Stream(file).skip(4);
 		int flavor = in.i32();
@@ -96,21 +112,36 @@ abstract class Woff2Utils {
 
 
 	/**
-	 * Track the independent outline and metrics transforms while reading the directory.
+	 * Track which shapes and spacing values need rebuilding as each table is read.
+	 * Each font starts with an empty list of changes. The directory tells us which
+	 * tables were transformed before compression and which can be used as they are.
 	 *
 	 * @author Gunnar Hillert
 	 */
 	private static final class Transforms {
 
+		/** Bytes already accounted for by tables that need no further reconstruction. */
 		private int unchanged;
 
+		/** Whether WOFF2 stored the glyph shapes in a form that needs rebuilding. */
 		private boolean outlines;
 
+		/** Original size of the glyph offset table in bytes, or -1 until known. */
 		private int locaLength = -1;
 
+		/** Whether the horizontal spacing table needs values recovered from the glyphs. */
 		private boolean metrics;
 
 
+		/**
+		 * Determine how many bytes a table occupies in the decompressed stream and remember how
+		 * to restore it. A transformed offset table takes no space there.
+		 * @param in directory reader positioned after the original length
+		 * @param tag four-character table name
+		 * @param version transformation code from the directory entry
+		 * @param original table size before WOFF2 encoding, in bytes
+		 * @return number of bytes to take from the Brotli output
+		 */
 		int readLength(Stream in, String tag, int version, int original) {
 			// Only glyf and loca use version 3 for the null transform.
 			boolean outline = tag.equals("glyf") || tag.equals("loca");
@@ -137,6 +168,12 @@ abstract class Woff2Utils {
 			return in.base128();
 		}
 
+		/**
+		 * Rebuild glyph shapes and their offsets before recovering any spacing values that
+		 * depend on those shapes.
+		 * @param tables tables to update in place
+		 * @param maxDecodedBytes total byte budget for the restored tables
+		 */
 		void restore(Tables tables, int maxDecodedBytes) {
 			// The original length is not a bound on rewritten glyphs or long offsets.
 			int remaining = maxDecodedBytes - this.unchanged;

@@ -39,13 +39,15 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
  */
 class FontLimitsTests {
 
+	/** Root directory for the fonts used to check input and decoded size limits. */
 	private static final Path FIXTURES = Path.of("src/test/resources/fixtures");
 
 
-	/** Both limits are positive byte counts. */
+	/** Check the default byte limits and reject zero or negative limits. */
 	@Test
 	void validatesLimits() {
-		assertThat(FontLimits.DEFAULT).isEqualTo(new FontLimits(64 * 1024 * 1024, 128 * 1024 * 1024));
+		assertThat(FontLimits.DEFAULT.maxInputBytes()).isEqualTo(64 * 1024 * 1024);
+		assertThat(FontLimits.DEFAULT.maxDecodedBytes()).isEqualTo(128 * 1024 * 1024);
 		for (int invalid : new int[] { -1, 0 }) {
 			assertThatIllegalArgumentException().isThrownBy(() -> new FontLimits(invalid, 1));
 			assertThatIllegalArgumentException().isThrownBy(() -> new FontLimits(1, invalid));
@@ -157,7 +159,13 @@ class FontLimitsTests {
 		assertRejected(source, FontLimits.DEFAULT, "Truncated WOFF2");
 	}
 
-	// Minimal WOFF2 with a one-byte empty Brotli stream after the supplied directory.
+	/**
+	 * Create a minimal WOFF2 file with a one-byte empty Brotli stream so a test can isolate
+	 * errors in the table directory.
+	 * @param count number of tables to declare in the header
+	 * @param directory directory bytes written as hexadecimal text
+	 * @return the constructed file, including any intentional inconsistencies
+	 */
 	private static byte[] woff2(int count, String directory) {
 		byte[] entries = HexFormat.of().parseHex(directory);
 		ByteBuffer file = ByteBuffer.allocate(48 + entries.length + 1);
@@ -167,6 +175,13 @@ class FontLimitsTests {
 		return file.array();
 	}
 
+	/**
+	 * Check that preparing a font and converting it directly both reject the same input for the
+	 * expected reason.
+	 * @param source font data to try
+	 * @param limits size limits to enforce
+	 * @param message text expected in both error messages
+	 */
 	private static void assertRejected(byte[] source, FontLimits limits, String message) {
 		assertThatIllegalArgumentException().isThrownBy(() -> StaticFont.prepare(source, limits))
 			.withMessageContaining(message);

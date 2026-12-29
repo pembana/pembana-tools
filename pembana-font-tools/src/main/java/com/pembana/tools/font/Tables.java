@@ -27,27 +27,44 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Bounded table views. The decoder populates the directory before publishing a prepared
- * font.
+ * Look up a font's named sections, called tables. Each four-character name identifies
+ * a particular kind of data. For example, {@code cmap} maps characters to glyphs and
+ * {@code name} holds text such as the family name. Each view limits reads to one table.
  *
  * @author Gunnar Hillert
  * @since 1.0
  */
 final class Tables {
 
+	/** Font sections indexed by their four-character names, such as {@code head}. */
 	private final Map<String, Bytes> byTag = new HashMap<>();
 
 
+	/**
+	 * Check the format of a single font before starting an empty table directory.
+	 * @param flavor format identifier from the font header
+	 */
 	Tables(int flavor) {
 		if (flavor != 0x10000 && flavor != 0x74727565 && flavor != 0x4f54544f) {
 			throw new IllegalArgumentException("Expected a single OpenType font");
 		}
 	}
 
+	/**
+	 * Index an uncompressed font in place using the default size limits.
+	 * @param source complete TTF or OTF file
+	 */
 	Tables(byte[] source) {
 		this(source, FontLimits.DEFAULT, false);
 	}
 
+	/**
+	 * Read the directory and check the combined length of the tables before making any copy.
+	 * Overlapping entries count separately.
+	 * @param source complete TTF or OTF file
+	 * @param limits byte limits for the font and its tables
+	 * @param snapshot whether to keep a private copy for later use
+	 */
 	Tables(byte[] source, FontLimits limits, boolean snapshot) {
 		this(new Bytes(source).i32(0));
 		limits.checkDecoded(source.length);
@@ -71,12 +88,22 @@ final class Tables {
 		}
 	}
 
+	/**
+	 * Register a table and reject a second entry with the same name.
+	 * @param tag four-character table name
+	 * @param data table contents
+	 */
 	void add(String tag, Bytes data) {
 		if (this.byTag.putIfAbsent(tag, data) != null) {
 			throw new IllegalArgumentException("Duplicate table " + tag);
 		}
 	}
 
+	/**
+	 * Substitute rebuilt bytes for an existing table.
+	 * @param tag name of the table to update
+	 * @param data replacement contents
+	 */
 	void replace(String tag, byte[] data) {
 		if (this.byTag.replace(tag, new Bytes(data)) == null) {
 			throw new IllegalArgumentException("Missing table " + tag);
@@ -115,6 +142,11 @@ final class Tables {
 		return data;
 	}
 
+	/**
+	 * Make an editable copy without changing the original table.
+	 * @param tag name of an existing table
+	 * @return an independent array containing the table bytes
+	 */
 	byte[] copy(String tag) {
 		Bytes data = entry(tag);
 		byte[] bytes = new byte[data.length()];
@@ -122,6 +154,11 @@ final class Tables {
 		return bytes;
 	}
 
+	/**
+	 * Look up a required table, rejecting missing or empty entries.
+	 * @param tag four-character table name
+	 * @return the nonempty table
+	 */
 	Bytes need(String tag) {
 		Bytes table = get(tag);
 		if (table == null) {

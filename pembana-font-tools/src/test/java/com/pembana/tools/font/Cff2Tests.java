@@ -32,6 +32,11 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
  */
 class Cff2Tests {
 
+	/**
+	 * Pack numeric instruction codes into a small test program.
+	 * @param values numbers whose low bytes form the program
+	 * @return the bytes in the supplied order
+	 */
 	private static byte[] data(int... values) {
 		byte[] result = new byte[values.length];
 		for (int i = 0; i < values.length; i++) {
@@ -40,6 +45,11 @@ class Cff2Tests {
 		return result;
 	}
 
+	/**
+	 * Write a small CFF2 list with one-byte offsets for the test font.
+	 * @param out buffer receiving the list
+	 * @param entries records to include
+	 */
 	private static void index(ByteBuffer out, byte[]... entries) {
 		out.putInt(entries.length);
 		if (entries.length == 0) {
@@ -101,15 +111,32 @@ class Cff2Tests {
 		return Arrays.copyOf(out.array(), out.position());
 	}
 
+	/**
+	 * Convert a four-glyph test font halfway along its positive axis.
+	 * @param format format of the glyph-to-dictionary mapping
+	 * @param first drawing instructions for the first glyph
+	 * @param global shared drawing routine
+	 * @return the static CFF table and measured glyph bounds
+	 */
 	private static StaticCffUtils.Result freeze(int format, byte[] first, byte[] global) {
 		return StaticCffUtils.freeze(new Bytes(fixture(format, first, global)), new double[] { 0.5 }, 2048,
 				new int[] { 0, 512, 1024, 65535 }, "Synthetic");
 	}
 
+	/**
+	 * Check that conversion rejects a malformed drawing program.
+	 * @param first first glyph's instructions
+	 * @param global shared routine available to the glyph
+	 */
 	private static void reject(byte[] first, byte[] global) {
 		assertThatIllegalArgumentException().isThrownBy(() -> freeze(0, first, global));
 	}
 
+	/**
+	 * Check that a particular sequence of instructions survives conversion intact.
+	 * @param cff exported outline table
+	 * @param sequence consecutive bytes expected in the table
+	 */
 	private static void contains(byte[] cff, byte[] sequence) {
 		assertThat(cff).containsSequence(sequence);
 	}

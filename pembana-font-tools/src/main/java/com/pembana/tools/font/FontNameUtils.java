@@ -31,9 +31,11 @@ import org.jspecify.annotations.Nullable;
  */
 abstract class FontNameUtils {
 
+	/** Windows language identifier for US English in a font's name table. */
 	private static final int ENGLISH = 0x409;
 
 
+	/** Keep name lookup available only through the static helpers. */
 	private FontNameUtils() {
 	}
 
@@ -63,6 +65,12 @@ abstract class FontNameUtils {
 		return found;
 	}
 
+	/**
+	 * Choose between translations of the same name, giving US English on Windows first choice.
+	 * @param platform platform identifier from the name record
+	 * @param language language identifier on that platform
+	 * @return a higher score for a preferred name, or zero to ignore the record
+	 */
 	private static int rank(int platform, int language) {
 		return switch (platform) {
 			case 3 -> (language == ENGLISH) ? 4 : 2;

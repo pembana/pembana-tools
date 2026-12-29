@@ -100,27 +100,48 @@ final class BrotliData {
 			"\u0002\u0002\u0002\u0002\u0002\u0002\u0002\u0002\u0002\u0002\u0002\u0002" +
 			"\u0002\u0002\u0002\u0002\u0002\u0002\u0002\u0002\u0002\u0002\u0002";
 
+	/** Short pieces of text that the decoder can add before or after a dictionary word. */
 	static final String[] AFFIXES = { " ", ", ", " of the ", " of ", "s ", ".", " and ", " in ", "\"", " to ", "\">",
 			"\n", ". ", "]", " for ", " a ", " that ", "'", " with ", " from ", " by ", "(", ". The ", " on ", " as ",
 			" is ", "ing ", "\n\t", ":", "ed ", "=\"", " at ", "ly ", ",", "='", ".com/", ". This ", " not ", "er ",
 			"al ", "ful ", "ive ", "less ", "est ", "ize ", "\u00c2\u00a0", "ous ", " the ", "e ", "" };
 
 
+	/** Keep the shared lookup tables together without creating a copy per decoder. */
 	private BrotliData() {
 	}
 
+	/**
+	 * Count the available ways to modify a dictionary word.
+	 * @return number of prefix, operation and suffix combinations
+	 */
 	static int transformCount() {
 		return TRANSFORMS.length / 3;
 	}
 
+	/**
+	 * Find the text to add before a dictionary word.
+	 * @param transform transformation number from the stream
+	 * @return index in {@link #AFFIXES} of the leading text
+	 */
 	static int prefix(int transform) {
 		return TRANSFORMS[3 * transform];
 	}
 
+	/**
+	 * Find how the word itself changes, for example by removing letters or changing case.
+	 * @param transform transformation number from the stream
+	 * @return operation number for the word
+	 */
 	static int operation(int transform) {
 		return TRANSFORMS[3 * transform + 1];
 	}
 
+	/**
+	 * Find the text to add after a dictionary word.
+	 * @param transform transformation number from the stream
+	 * @return index in {@link #AFFIXES} of the trailing text
+	 */
 	static int suffix(int transform) {
 		return TRANSFORMS[3 * transform + 2];
 	}

@@ -29,19 +29,34 @@ package com.pembana.tools.font;
  */
 final class Stream {
 
+	/** Region of the font this reader can consume. */
 	private final Bytes data;
 
+	/** Position of the next unread byte, measured from the start of the region. */
 	private int at;
 
 
+	/**
+	 * Start reading at the beginning of the file.
+	 * @param data complete WOFF2 file
+	 */
 	Stream(byte[] data) {
 		this(new Bytes(data));
 	}
 
+	/**
+	 * Start a new reader at the beginning of a specific region.
+	 * @param data bytes available to this reader
+	 */
 	Stream(Bytes data) {
 		this.data = data;
 	}
 
+	/**
+	 * Check that a read will fit without moving the reader.
+	 * @param n number of bytes needed
+	 * @return current position if the bytes are available
+	 */
 	int at(int n) {
 		if (n < 0 || n > this.data.length() - this.at) {
 			throw new IllegalArgumentException("Truncated WOFF2");
@@ -49,49 +64,88 @@ final class Stream {
 		return this.at;
 	}
 
+	/**
+	 * Move past bytes that the decoder does not need.
+	 * @param n number of bytes to skip
+	 * @return this reader at the new position
+	 */
 	Stream skip(int n) {
 		this.at = at(n) + n;
 		return this;
 	}
 
+	/**
+	 * Reserve the next bytes for a separate reader and move past them.
+	 * @param n length of the region in bytes
+	 * @return an independent reader limited to that region
+	 */
 	Stream take(int n) {
 		Stream result = new Stream(this.data.part(this.at, n));
 		this.at += n;
 		return result;
 	}
 
+	/**
+	 * Move forward while remembering where the next read starts.
+	 * @param size number of bytes consumed by the read
+	 * @return position before the move
+	 */
 	private int advance(int size) {
 		int previous = this.at;
 		this.at += size;
 		return previous;
 	}
 
+	/**
+	 * Consume one byte.
+	 * @return a number from 0 to 255
+	 */
 	int u8() {
 		return this.data.u8(this.at++);
 	}
 
+	/**
+	 * Consume a two-byte unsigned number.
+	 * @return a number from 0 to 65535
+	 */
 	int u16() {
 		return this.data.u16(advance(2));
 	}
 
+	/**
+	 * Consume a two-byte signed number.
+	 * @return a number from -32768 to 32767
+	 */
 	int i16() {
 		return this.data.i16(advance(2));
 	}
 
+	/**
+	 * Consume a four-byte signed number.
+	 * @return the decoded integer
+	 */
 	int i32() {
 		return this.data.i32(advance(4));
 	}
 
+	/**
+	 * Read a four-byte length, rejecting values too large for a Java array index.
+	 * @return the nonnegative length
+	 */
 	int size() {
 		return this.data.u32(advance(4));
 	}
 
+	/**
+	 * Consume a four-character table name such as {@code glyf}.
+	 * @return the table identifier
+	 */
 	String tag() {
 		return this.data.tag(advance(4));
 	}
 
 	/**
-	 * Decode a WOFF2 UIntBase128 integer.
+	 * Read a WOFF2 UIntBase128 number, using seven bits per byte for the value.
 	 * @return the decoded value
 	 */
 	int base128() {
@@ -110,7 +164,7 @@ final class Stream {
 	}
 
 	/**
-	 * Decode a WOFF2 255UInt16 integer.
+	 * Read a WOFF2 255UInt16 number. Values below 253 fit in the first byte.
 	 * @return the decoded value
 	 */
 	int short255() {

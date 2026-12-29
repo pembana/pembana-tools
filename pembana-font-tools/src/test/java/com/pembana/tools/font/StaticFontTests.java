@@ -34,6 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class StaticFontTests {
 
+	/** Bundled Seedling font used to check static exports. */
 	private static final Path SEEDLING = Path.of("src/test/resources/fixtures/seedling.woff2");
 
 	/** Discover available coordinates before requesting a face. */

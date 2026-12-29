@@ -46,8 +46,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class OpenPdfFigtreeTests {
 
+	/** Directory containing the upright and italic variable Figtree fonts. */
 	private static final Path FIXTURES = Path.of("src/test/resources/fixtures/figtree");
 
+	/** Sample text with accented letters for checking Unicode extraction after embedding. */
 	private static final String TEXT = "Pembana · Ú Ā É ç Ö è";
 
 
@@ -78,6 +80,13 @@ class OpenPdfFigtreeTests {
 		}
 	}
 
+	/**
+	 * Embed a converted font in a one-page PDF for text and spacing checks.
+	 * @param face name of the converted face
+	 * @param ttf exported TrueType font
+	 * @return the PDF held in memory
+	 * @throws IOException if the font cannot be loaded or the PDF cannot be written
+	 */
 	private static byte[] createPdf(String face, byte[] ttf) throws IOException {
 		BaseFont font = BaseFont.createFont(face + ".ttf", BaseFont.IDENTITY_H, BaseFont.EMBEDDED, BaseFont.NOT_CACHED,
 				ttf, null);
@@ -90,6 +99,13 @@ class OpenPdfFigtreeTests {
 		return output.toByteArray();
 	}
 
+	/**
+	 * Check that the page has one font with embedded TrueType bytes and open it for name and
+	 * width checks.
+	 * @param reader reader for the generated PDF
+	 * @return the font referenced by the first page
+	 * @throws IOException if the embedded font data cannot be read
+	 */
 	private static BaseFont readEmbeddedFont(PdfReader reader) throws IOException {
 		PdfDictionary fonts = reader.getPageN(1).getAsDict(PdfName.RESOURCES).getAsDict(PdfName.FONT);
 		assertThat(fonts.getKeys()).hasSize(1);

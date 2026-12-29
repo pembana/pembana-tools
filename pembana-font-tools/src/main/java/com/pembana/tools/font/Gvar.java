@@ -24,23 +24,39 @@ package com.pembana.tools.font;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Interpolate TrueType outline and control value deltas for a set of coordinates.
+ * Work out how far to move the points of a TrueType glyph when settings such as
+ * weight change. The font stores groups of changes called tuples. Each tuple describes
+ * where its changes apply and where they have the most effect. The same approach
+ * adjusts the control values used to align strokes to pixels.
  *
  * @author Gunnar Hillert
  * @since 1.0
  */
 final class Gvar {
 
+	/** Source data describing how each glyph moves as axis settings change. */
 	private final Bytes table;
 
+	/** Selected position on each axis relative to its default. */
 	private final double[] at;
 
 
+	/**
+	 * Prepare to apply one set of axis settings to many glyphs.
+	 * @param table glyph variation data from {@code gvar}
+	 * @param at normalized axis coordinates
+	 */
 	Gvar(Bytes table, double[] at) {
 		this.table = table;
 		this.at = at;
 	}
 
+	/**
+	 * Combine all applicable movements before changing the outline so every adjustment starts
+	 * from the same original points.
+	 * @param glyph glyph index
+	 * @param outline drawing and spacing points to move in place
+	 */
 	void vary(int glyph, Glyf.Points outline) {
 		if (glyph >= this.table.u16(12)) {
 			return;
@@ -68,7 +84,7 @@ final class Gvar {
 	}
 
 	/**
-	 * Compute the control value deltas without contour interpolation.
+	 * Add up changes to each pixel alignment value. An omitted entry stays unchanged.
 	 * @param cvar the control value variation table
 	 * @param at normalized coordinates
 	 * @param n number of control values
@@ -122,6 +138,16 @@ final class Gvar {
 		}
 	}
 
+	/**
+	 * Read where a set of movements applies and calculate its influence at the chosen
+	 * coordinates. The position of maximum influence can be shared by several sets.
+	 * @param table source of shared positions, or null for control values
+	 * @param in local variation data
+	 * @param at normalized coordinates
+	 * @param axes number of axes described by each position
+	 * @param header start of the header in bytes
+	 * @return the data length, next header position, point selection flag and weight
+	 */
 	private static TupleHeader readHeader(@Nullable Bytes table, Bytes in, double[] at, int axes, int header) {
 		int size = in.u16(header);
 		int index = in.u16(header + 2);
@@ -155,7 +181,7 @@ final class Gvar {
 	}
 
 	/**
-	 * Compute the weight of a tuple along one axis.
+	 * Find the fraction of this group's movement to apply along one axis.
 	 * @param v normalized coordinate
 	 * @param low lower boundary
 	 * @param peak point of maximum influence
@@ -171,7 +197,7 @@ final class Gvar {
 	}
 
 	/**
-	 * Accumulate tuple displacements and interpolate missing outline points.
+	 * Add this group's movements, estimating any missing shifts along each path.
 	 * @param outline original glyph points
 	 * @param points indices with explicit deltas, or null for all points
 	 * @param dx horizontal adjustments
@@ -220,7 +246,7 @@ final class Gvar {
 	}
 
 	/**
-	 * Interpolate missing deltas along one contour.
+	 * Estimate missing movements from neighboring points on the same closed path.
 	 * @param v original coordinates
 	 * @param d displacements to complete
 	 * @param given points with explicit changes
@@ -251,6 +277,16 @@ final class Gvar {
 		}
 	}
 
+	/**
+	 * Estimate a point's movement from its neighbors. Outside their range use the nearer
+	 * endpoint. If the endpoints coincide but disagree, leave the point in place.
+	 * @param v original coordinate
+	 * @param low lower neighboring coordinate
+	 * @param high higher neighboring coordinate
+	 * @param lowDelta movement at the lower coordinate
+	 * @param highDelta movement at the higher coordinate
+	 * @return movement to apply along this axis
+	 */
 	private static double between(double v, double low, double high, double lowDelta, double highDelta) {
 		if (low == high) {
 			return (lowDelta == highDelta) ? lowDelta : 0;
@@ -271,6 +307,13 @@ final class Gvar {
 	@FunctionalInterface
 	private interface Tuple {
 
+		/**
+		 * Receive one set of changes and the fraction that applies to the selected face.
+		 * @param points affected indices, or null for all entries
+		 * @param dx horizontal movements or control value changes
+		 * @param dy vertical movements, or null for control values
+		 * @param share fraction of each change to apply
+		 */
 		void apply(int @Nullable [] points, double[] dx, double @Nullable [] dy, double share);
 
 	}
@@ -285,6 +328,15 @@ final class Gvar {
 	 */
 	private record TupleHeader(int size, int end, boolean privatePoints, double weight) {
 
+		/**
+		 * Unpack the changes only when they affect this face, giving a local list of points
+		 * priority over the shared list.
+		 * @param packed encoded changes for this set
+		 * @param shared shared indices, or null for all entries
+		 * @param n entry count when no list is given
+		 * @param cvar whether the data adjusts control values instead of point pairs
+		 * @param tuple recipient of the decoded changes
+		 */
 		void apply(Bytes packed, int @Nullable [] shared, int n, boolean cvar, Tuple tuple) {
 			if (this.weight == 0) {
 				return;
@@ -304,17 +356,24 @@ final class Gvar {
 	 */
 	private static final class Packed {
 
+		/** Encoded point indices and movements for the reader to unpack. */
 		private final Bytes in;
 
+		/** Offset of the next unread byte in the packed data. */
 		private int at;
 
+		/**
+		 * Begin reading a sequence of packed values.
+		 * @param in data containing the sequence
+		 * @param at starting byte offset
+		 */
 		Packed(Bytes in, int at) {
 			this.in = in;
 			this.at = at;
 		}
 
 		/**
-		 * Read a packed point selection.
+		 * Recover point numbers by adding the gaps between successive indices.
 		 * @return the selected point indices, or null for every point
 		 */
 		int @Nullable [] points() {
@@ -344,6 +403,11 @@ final class Gvar {
 			return points;
 		}
 
+		/**
+		 * Unpack changes in groups. A single header can represent a whole run of zeros.
+		 * @param n number of changes expected
+		 * @return signed changes in their original order
+		 */
 		double[] deltas(int n) {
 			double[] deltas = new double[n];
 			int i = 0;

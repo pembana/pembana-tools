@@ -37,6 +37,11 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
  */
 class LayoutTests {
 
+	/**
+	 * Report which expected positioning or substitution rule failed.
+	 * @param condition whether the layout is as expected
+	 * @param message description shown on failure
+	 */
 	private static void check(boolean condition, String message) {
 		assertThat(condition).as(message).isTrue();
 	}
@@ -134,6 +139,12 @@ class LayoutTests {
 		check(base - mark == 30, "Incorrect mark attachment");
 	}
 
+	/**
+	 * Follow a required two-byte offset when inspecting a rewritten layout rule.
+	 * @param table record containing the offset
+	 * @param at byte position of the offset
+	 * @return the referenced layout data
+	 */
 	private static Bytes requiredReference(Bytes table, int at) {
 		Bytes result = table.ref16(at);
 		if (result == null) {
@@ -182,6 +193,11 @@ class LayoutTests {
 		assertThat(gdef.getShort(32)).isZero();
 	}
 
+	/**
+	 * Write a test adjustment that moves a position by ten units at the axis maximum and five
+	 * units halfway there.
+	 * @param table buffer positioned at the reference to the adjustment
+	 */
 	private static void writePositionVariation(ByteBuffer table) {
 		// Index (0, 0) addresses the only delta (+10 at the axis maximum) in the store at 80.
 		table.putShort((short) 0).putShort((short) 0).putShort((short) 0x8000);

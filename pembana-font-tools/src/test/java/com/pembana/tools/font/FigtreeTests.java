@@ -76,7 +76,13 @@ class FigtreeTests {
 		}
 	}
 
-	// The two widths intentionally differ in the upright Figtree bundled with Pembana.
+	/**
+	 * Read the distance to the next glyph directly from the exported file. The two width
+	 * policies intentionally give different results for upright Figtree.
+	 * @param data exported font contents
+	 * @param glyph glyph index
+	 * @return horizontal advance in font units
+	 */
 	private static int advance(byte[] data, int glyph) {
 		ByteBuffer b = ByteBuffer.wrap(data);
 		for (int n = 0; n < Short.toUnsignedInt(b.getShort(4)); n++) {
@@ -89,6 +95,12 @@ class FigtreeTests {
 		throw new IllegalStateException("Missing horizontal metrics");
 	}
 
+	/**
+	 * Check the file checksum, requested weight and overlap flags, and make sure the static
+	 * font no longer contains variable tables.
+	 * @param data exported font contents
+	 * @param weight expected weight class
+	 */
 	private static void checkTables(byte[] data, int weight) {
 		ByteBuffer b = ByteBuffer.wrap(data);
 		int sum = 0;
@@ -138,6 +150,11 @@ class FigtreeTests {
 		}
 	}
 
+	/**
+	 * Identify which property of the exported Figtree font failed a check.
+	 * @param ok whether the property holds
+	 * @param message description shown on failure
+	 */
 	private static void require(boolean ok, String message) {
 		assertThat(ok).as(message).isTrue();
 	}

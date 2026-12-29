@@ -24,18 +24,23 @@ package com.pembana.tools.font;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Changes of single numbers in a variable font, by an outer and an inner index:
- * OpenType's ItemVariationStore.
+ * Read the changes to individual measurements from an OpenType ItemVariationStore.
+ * For example, a wider face may need extra space after a letter. The outer index
+ * selects a group of adjustments and the inner index selects one row in that group.
+ * Each region of axis settings can contribute a different amount to the final change.
  *
  * @author Gunnar Hillert
  * @since 1.0
  */
 final class VariationStore {
 
+	/** Font data describing where each adjustment applies and how large it is. */
 	private final Bytes store;
 
+	/** Chosen position along each axis, measured relative to its default. */
 	private final double[] at;
 
+	/** Fraction of each region's adjustment to apply at the chosen position. */
 	private final double[] shares;
 
 
@@ -61,6 +66,11 @@ final class VariationStore {
 		}
 	}
 
+	/**
+	 * Find the group of adjustments named by the first half of a variation index.
+	 * @param outer group number in the variation store
+	 * @return the group's data, which must be present
+	 */
 	private Bytes data(int outer) {
 		Bytes data = (outer < 0 || outer >= this.store.u16(6)) ? null : this.store.ref32(8 + 4 * outer);
 		if (data == null) {
@@ -89,6 +99,13 @@ final class VariationStore {
 		return (region < this.shares.length) ? this.shares[region] : 0;
 	}
 
+	/**
+	 * Combine changes from all regions that affect one value. Each region contributes in
+	 * proportion to its influence at the chosen settings.
+	 * @param outer group of adjustments
+	 * @param inner row within the group
+	 * @return the combined change before rounding, or zero if no data applies
+	 */
 	double delta(int outer, int inner) {
 		if (this.at.length == 0 || outer >= this.store.u16(6)) {
 			return 0;

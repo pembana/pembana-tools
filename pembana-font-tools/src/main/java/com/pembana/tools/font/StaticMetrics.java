@@ -23,36 +23,54 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Write metrics in glyph order. Keep hmtx/vmtx bearings relative to the varied origin.
+ * Measure the finished glyphs and write their spacing in glyph order. A change in
+ * weight can move both a shape and its starting point. Measure each margin from
+ * the new starting point before saving it in {@code hmtx} or {@code vmtx}.
  *
  * @author Gunnar Hillert
  * @since 1.0
  */
 final class StaticMetrics {
 
+	/** Selected face whose drawings and spacing will be measured together. */
 	private final VariableFace face;
 
+	/** Spacing records for text that runs across the page. */
 	private final MetricLine horizontal;
 
+	/** Spacing records for vertical text, if supported by the font. */
 	private final @Nullable MetricLine vertical;
 
+	/** Original vertical starting positions in the optional {@code VORG} table. */
 	private final @Nullable Bytes vorg;
 
+	/** Adjusted vertical starting position of each glyph when the source supplies origins. */
 	private final int @Nullable [] origins;
 
+	/** Positive widths used to calculate the font's average horizontal advance. */
 	private final IntSummaryStatistics advances = new IntSummaryStatistics();
 
+	/** Whether every left bearing so far equals the left edge of its glyph's bounds. */
 	private boolean leftEdgesMatch = true;
 
+	/** Leftmost edge of any nonempty glyph seen so far. */
 	private int l = 32767;
 
+	/** Lowest edge of any nonempty glyph seen so far. */
 	private int b = 32767;
 
+	/** Rightmost edge of any nonempty glyph seen so far. */
 	private int r = -32768;
 
+	/** Highest edge of any nonempty glyph seen so far. */
 	private int t = -32768;
 
 
+	/**
+	 * Prepare to collect spacing and bounds in glyph order, reserving vertical records only
+	 * when the source supplies them.
+	 * @param face font at the selected axis settings
+	 */
 	StaticMetrics(VariableFace face) {
 		this.face = face;
 		this.horizontal = new MetricLine(face.glyphCount());
@@ -61,6 +79,12 @@ final class StaticMetrics {
 		this.origins = (this.vorg != null) ? new int[face.glyphCount()] : null;
 	}
 
+	/**
+	 * Search the sorted list of exceptions to the font's default vertical origin.
+	 * @param table original vertical origin table
+	 * @param id glyph index
+	 * @return the glyph's starting height or the default if it has no entry
+	 */
 	private static int origin(Bytes table, int id) {
 		int i = 0;
 		int end = table.u16(6);
@@ -80,6 +104,14 @@ final class StaticMetrics {
 		return table.i16(4);
 	}
 
+	/**
+	 * Record the space a glyph occupies and extend the font's overall bounds. An empty glyph
+	 * such as a space can still advance the pen.
+	 * @param id glyph index in output order
+	 * @param advance horizontal distance to the next glyph
+	 * @param bounds rectangle enclosing the drawing
+	 * @param points positioned TrueType points, or null for CFF outlines
+	 */
 	void glyph(int id, int advance, Bounds bounds, Glyf.@Nullable Points points) {
 		Glyf.Points phantoms = this.face.tables.has("gvar") ? points : null;
 		int lsb;
@@ -106,6 +138,13 @@ final class StaticMetrics {
 		verticalMetrics(id, bounds, phantoms);
 	}
 
+	/**
+	 * Calculate where a glyph starts in vertical text and how far to move to the next one. Use
+	 * the invisible spacing points when explicit adjustments are unavailable.
+	 * @param id glyph index
+	 * @param bounds rectangle enclosing the drawing
+	 * @param phantoms outline with adjusted spacing points, or null when unavailable
+	 */
 	private void verticalMetrics(int id, Bounds bounds, Glyf.@Nullable Points phantoms) {
 		if (this.origins != null && this.vorg != null) {
 			this.origins[id] = origin(this.vorg, id) + this.face.delta(id, true, 20);
@@ -133,6 +172,11 @@ final class StaticMetrics {
 		this.vertical.add(Math.max(0, height), tsb, bounds.top() - bounds.bottom(), bounds.empty());
 	}
 
+	/**
+	 * Write the collected measurements, then adjust font-wide values such as line spacing,
+	 * underline thickness and capital height for the selected face.
+	 * @param tables output tables to update after all glyphs have been measured
+	 */
 	void finish(Map<String, byte[]> tables) {
 		boolean cff = tables.containsKey("CFF ");
 		ByteBuffer head = ByteBuffer.wrap(tables.get("head"));
@@ -188,6 +232,10 @@ final class StaticMetrics {
 		}
 	}
 
+	/**
+	 * Store the shared vertical origin once and list only glyphs that start at another height.
+	 * @param tables destination for the optional {@code VORG} table
+	 */
 	private void writeOrigins(Map<String, byte[]> tables) {
 		if (this.origins == null || this.vorg == null) {
 			return;
@@ -204,6 +252,13 @@ final class StaticMetrics {
 		tables.put("VORG", java.util.Arrays.copyOf(buffer.array(), buffer.position()));
 	}
 
+	/**
+	 * Apply the face's adjustments to consecutive two-byte measurements, stopping if an older
+	 * table ends before the last field.
+	 * @param table table to update
+	 * @param offset position of the first measurement in bytes
+	 * @param tags measurement names in field order
+	 */
 	private void vary(ByteBuffer table, int offset, String... tags) {
 		for (String tag : tags) {
 			if (offset + 2 > table.capacity()) {
@@ -238,20 +293,37 @@ final class StaticMetrics {
 	 */
 	private static final class MetricLine {
 
+		/** One advance and one starting margin for each glyph, in font order. */
 		final ByteBuffer data;
 
+		/** Greatest distance to the next glyph along this writing direction. */
 		int maxAdvance;
 
+		/** Smallest gap from a glyph's origin to the near edge of its drawing. */
 		int minStart = 32767;
 
+		/** Smallest gap from the far edge of a drawing to the next glyph's origin. */
 		int minEnd = 32767;
 
+		/** Farthest edge of any drawing measured from its own origin. */
 		int extent = -32768;
 
+		/**
+		 * Reserve one full spacing record for each glyph.
+		 * @param n number of glyphs
+		 */
 		MetricLine(int n) {
 			this.data = ByteBuffer.allocate(4 * n);
 		}
 
+		/**
+		 * Record a glyph's spacing. Empty shapes contribute to the maximum advance but have no
+		 * edges to measure.
+		 * @param advance distance to the next origin
+		 * @param bearing distance from the origin to the near edge
+		 * @param size width or height of the drawing
+		 * @param empty whether the glyph has no drawing
+		 */
 		void add(int advance, int bearing, int size, boolean empty) {
 			this.data.putShort(StaticFont.unsigned(advance)).putShort(StaticFont.signed(bearing));
 			this.maxAdvance = Math.max(this.maxAdvance, advance);
@@ -262,6 +334,12 @@ final class StaticMetrics {
 			}
 		}
 
+		/**
+		 * Write the per-glyph records and summarize their extremes in the matching header.
+		 * @param tables output tables to update
+		 * @param header name of the horizontal or vertical header
+		 * @param metrics name of the corresponding spacing table
+		 */
 		void write(Map<String, byte[]> tables, String header, String metrics) {
 			ByteBuffer buffer = ByteBuffer.wrap(tables.get(header));
 			if (this.extent == -32768) {

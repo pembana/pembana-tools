@@ -24,20 +24,35 @@ package com.pembana.tools.font;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Read horizontal and vertical glyph advances and side bearings.
+ * Read the spacing around glyphs in horizontal or vertical text. The advance is the
+ * distance to the next glyph's starting point. The starting bearing is the gap from
+ * the current starting point to the drawing. A negative gap means the shape extends
+ * back past its starting point.
  *
  * @author Gunnar Hillert
  * @since 1.0
  */
 final class Metrics {
 
+	/** Spacing records for one writing direction, including any trailing bearings. */
 	private final Bytes hmtx;
 
+	/**
+	 * Number of records that store both the advance and the gap before the glyph. Later glyphs
+	 * reuse the last advance.
+	 */
 	private final int full;
 
+	/** Total number of glyphs, including those that share an advance. */
 	private final int glyphCount;
 
 
+	/**
+	 * Read the spacing header and check that at least one complete record is available.
+	 * @param hhea horizontal or vertical spacing header
+	 * @param hmtx matching spacing records
+	 * @param glyphCount number of glyphs in the font
+	 */
 	Metrics(Bytes hhea, Bytes hmtx, int glyphCount) {
 		this.hmtx = hmtx;
 		this.full = Math.min(hhea.u16(34), hmtx.length() / 4);
@@ -60,6 +75,10 @@ final class Metrics {
 				new Metrics(vhea, vmtx, glyphCount);
 	}
 
+	/**
+	 * Count all glyphs covered by these spacing records.
+	 * @return number of glyphs including those sharing the last advance
+	 */
 	int glyphCount() {
 		return this.glyphCount;
 	}
@@ -74,7 +93,7 @@ final class Metrics {
 	}
 
 	/**
-	 * Read the leading side bearing for the writing direction.
+	 * Read the gap before the drawing, measured from the left or from the top.
 	 * @param glyph the glyph index
 	 * @return the left or top side bearing in font units
 	 */

@@ -31,39 +31,55 @@ import java.util.Arrays;
  */
 final class Output extends java.io.ByteArrayOutputStream {
 
+	/** Largest number of bytes the buffer may hold as the font is rebuilt. */
 	private final int limit;
 
 
+	/** Start with a small buffer that can grow as data arrives. */
 	Output() {
 		this(32, Integer.MAX_VALUE);
 	}
 
+	/**
+	 * Reserve the full space for a table whose maximum size is already known.
+	 * @param size capacity and upper limit in bytes
+	 */
 	Output(int size) {
 		this(size, size);
 	}
 
+	/**
+	 * Allocate only the space needed initially and limit later growth.
+	 * @param initialSize preferred starting capacity in bytes
+	 * @param limit maximum capacity in bytes
+	 */
 	Output(int initialSize, int limit) {
 		super(Math.min(initialSize, limit));
 		this.limit = limit;
 	}
 
+	/** Append the low eight bits of a number as a single byte. */
 	@Override
-	public void write(int value) {
+	public synchronized void write(int value) {
 		if (this.count == this.buf.length) {
 			grow(1);
 		}
 		this.buf[this.count++] = (byte) value;
 	}
 
+	/** Append a range of bytes after checking that it fits within the output limit. */
 	@Override
-	public void write(byte[] source, int offset, int length) {
+	public synchronized void write(byte[] source, int offset, int length) {
 		if (length > this.buf.length - this.count) {
 			grow(length);
 		}
 		super.write(source, offset, length);
 	}
 
-	// Cap the backing array too, even when doubling would exceed the available space.
+	/**
+	 * Make room for a write without letting the backing array grow beyond the limit.
+	 * @param length number of additional bytes to write
+	 */
 	private void grow(int length) {
 		if (length > this.limit - this.count) {
 			throw new IllegalArgumentException("Restored table exceeds decoded font limit");
@@ -72,16 +88,25 @@ final class Output extends java.io.ByteArrayOutputStream {
 		this.buf = Arrays.copyOf(this.buf, Math.max(capacity, this.count + length));
 	}
 
+	/**
+	 * Append the low 16 bits of a value, most significant byte first.
+	 * @param value number to store
+	 */
 	void u16(int value) {
 		write(value >> 8);
 		write(value);
 	}
 
+	/**
+	 * Store all four bytes of an integer in the order used by font tables.
+	 * @param value number to store
+	 */
 	void i32(int value) {
 		u16(value >> 16);
 		u16(value);
 	}
 
+	/** Pad with zeros so the next table begins at a multiple of four bytes. */
 	void align() {
 		while ((size() & 3) != 0) {
 			write(0);

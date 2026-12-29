@@ -35,9 +35,11 @@ import org.brotli.dec.BrotliInputStream;
  */
 public final class CompareBrotli {
 
+	/** Reports how many streams both decoders reproduced correctly. */
 	private static final System.Logger logger = System.getLogger(CompareBrotli.class.getName());
 
 
+	/** Keep the comparison driver as a standalone command. */
 	private CompareBrotli() {
 	}
 
@@ -70,6 +72,10 @@ public final class CompareBrotli {
 		logger.log(System.Logger.Level.INFO, "Both decoders matched the original bytes for {0} streams.", streams);
 	}
 
+	/**
+	 * Prepare repeatable inputs that exercise very different amounts of repetition.
+	 * @return empty data, multilingual text, seeded noise and a repeating pattern
+	 */
 	private static byte[][] samples() {
 		byte[] noise = new byte[4097];
 		new Random(7932).nextBytes(noise);
@@ -82,6 +88,14 @@ public final class CompareBrotli {
 		return new byte[][] { new byte[0], text, noise, repeated };
 	}
 
+	/**
+	 * Check both decoders against the original bytes. Also move the stream inside a larger
+	 * array to check that neighboring bytes never affect the result.
+	 * @param compressed output from the reference encoder
+	 * @param expected original sample before compression
+	 * @param description sample and encoder settings for failure messages
+	 * @throws IOException if the reference decoder cannot read the stream
+	 */
 	private static void compare(byte[] compressed, byte[] expected, String description) throws IOException {
 		try (BrotliInputStream google = new BrotliInputStream(new ByteArrayInputStream(compressed))) {
 			if (!Arrays.equals(google.readAllBytes(), expected)) {

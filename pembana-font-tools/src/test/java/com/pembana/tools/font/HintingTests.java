@@ -35,10 +35,19 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
  */
 class HintingTests {
 
+	/**
+	 * Turn human-readable groups of hexadecimal digits into test bytes.
+	 * @param s hexadecimal text with optional spaces
+	 * @return the encoded bytes
+	 */
 	private static byte[] hex(String s) {
 		return HexFormat.of().parseHex(s.replace(" ", ""));
 	}
 
+	/**
+	 * Start a one-glyph font with just enough header data to test pixel alignment instructions.
+	 * @return a writable set of tables containing the initial {@code maxp} record
+	 */
 	private static Map<String, byte[]> font() {
 		var map = new TreeMap<String, byte[]>();
 		var maxp = ByteBuffer.allocate(32);
@@ -47,6 +56,13 @@ class HintingTests {
 		return map;
 	}
 
+	/**
+	 * Assemble the test tables into a font and resolve the instructions for fitting its
+	 * outlines to a pixel grid.
+	 * @param input tables for the test font
+	 * @param at normalized axis settings
+	 * @return updated instruction and size tables
+	 */
 	private static Map<String, byte[]> freeze(Map<String, byte[]> input, double... at) {
 		int start = 12 + input.size() * 16;
 		int size = start + input.values().stream().mapToInt((a) -> a.length).sum();
@@ -64,6 +80,12 @@ class HintingTests {
 		return out;
 	}
 
+	/**
+	 * Find a test table and fail with its name if the setup omitted it.
+	 * @param tables available tables
+	 * @param tag four-character table name
+	 * @return the required table bytes
+	 */
 	private static byte[] requiredTable(Map<String, byte[]> tables, String tag) {
 		byte[] table = tables.get(tag);
 		if (table == null) {
@@ -72,10 +94,19 @@ class HintingTests {
 		return table;
 	}
 
+	/**
+	 * Compare the output byte for byte with a readable hexadecimal sequence.
+	 * @param actual bytes produced by the conversion
+	 * @param expected expected bytes in hexadecimal
+	 */
 	private static void expect(byte[] actual, String expected) {
 		assertThat(actual).containsExactly(hex(expected));
 	}
 
+	/**
+	 * Check that malformed hint data is rejected at the positive end of the axis.
+	 * @param input test font with the invalid data
+	 */
 	private static void invalid(Map<String, byte[]> input) {
 		assertThatIllegalArgumentException().isThrownBy(() -> freeze(input, 1));
 	}
@@ -108,6 +139,12 @@ class HintingTests {
 		invalid(src);
 	}
 
+	/**
+	 * Add a glyph whose program reads the variation settings so the test can find that
+	 * instruction in either glyph format.
+	 * @param input tables to extend
+	 * @param composite whether to use a composite glyph instead of a simple one
+	 */
 	private static void glyph(Map<String, byte[]> input, boolean composite) {
 		input.put("head", new byte[54]);
 		ByteBuffer.wrap(requiredTable(input, "maxp")).putShort(26, (short) 4);

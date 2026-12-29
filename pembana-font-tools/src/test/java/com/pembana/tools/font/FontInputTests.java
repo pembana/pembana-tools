@@ -38,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
  */
 class FontInputTests {
 
+	/** Root directory for the sample fonts used to exercise input handling. */
 	private static final Path FIXTURES = Path.of("src/test/resources/fixtures");
 
 

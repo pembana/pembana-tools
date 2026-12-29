@@ -32,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class FontConversionTests {
 
+	/** Directory of sample fonts covering different outline and color formats. */
 	private static final Path FIXTURES = Path.of("src/test/resources/fixtures/font-engine");
 
 
@@ -89,6 +90,13 @@ class FontConversionTests {
 		assertThat(clipLeft(color, 15)).isEqualTo(300);
 	}
 
+	/**
+	 * Locate the rectangle that clips a color glyph and check that it no longer depends on
+	 * variable settings.
+	 * @param color exported color table
+	 * @param glyph glyph index to find
+	 * @return horizontal position of the rectangle's left edge
+	 */
 	private static int clipLeft(Bytes color, int glyph) {
 		Bytes clips = color.requiredRef32(22);
 		for (int i = 0; i < clips.u32(1); i++) {

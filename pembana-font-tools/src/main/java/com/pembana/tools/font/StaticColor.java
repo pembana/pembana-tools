@@ -31,27 +31,41 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Freeze COLR v1 paints and clip boxes. Original glyph IDs and palette indices are
- * unchanged.
+ * Resolve the colors, gradients and visible areas of color glyphs at the selected
+ * settings. Each drawing instruction in the COLR table is called a paint. Paints can
+ * refer to one another, and different glyphs can share them. Glyph numbers and
+ * palette entries keep their original order.
  *
  * @author Gunnar Hillert
  * @since 1.0
  */
 final class StaticColor {
 
+	/** Original color drawing instructions, kept intact while the copy is rewritten. */
 	private final Bytes colr;
 
+	/** Editable copy that will contain the colors and shapes at the chosen settings. */
 	private final ByteBuffer out;
 
+	/** Changes to color, position and shape at the selected axis values. */
 	private final VariationStore store;
 
+	/** Optional mapping from color field indices to entries in the variation store. */
 	private final @Nullable Bytes map;
 
+	/** Locations of paint instructions still to visit, including shared ones. */
 	private final ArrayDeque<Integer> paints = new ArrayDeque<>();
 
+	/** First byte beyond the data to keep, initially just past the version 1 header. */
 	private int end = 34;
 
 
+	/**
+	 * Prepare to replace variable paint instructions with fixed ones at the same offsets.
+	 * @param colr original color table
+	 * @param normalized selected axis coordinates relative to their defaults
+	 * @param copy writable copy of the original table
+	 */
 	private StaticColor(Bytes colr, double[] normalized, byte[] copy) {
 		this.colr = colr;
 		this.out = ByteBuffer.wrap(copy);
@@ -59,6 +73,13 @@ final class StaticColor {
 		this.map = colr.ref32(26);
 	}
 
+	/**
+	 * Preserve the palette and color layers, resolving any variable colors, gradients and
+	 * clipping regions for the selected face.
+	 * @param source original font tables
+	 * @param normalized normalized axis settings
+	 * @param out tables to include in the exported font
+	 */
 	static void freeze(Tables source, double[] normalized, Map<String, byte[]> out) {
 		for (String tag : new String[] { "CPAL", "COLR" }) {
 			Bytes data = source.get(tag);
@@ -79,13 +100,22 @@ final class StaticColor {
 		}
 	}
 
-	// Each static record fits into the original slot. Keep its offset so shared paints remain
-	// shared.
+	/**
+	 * Check that a record fits and retain its original location so several glyphs can still
+	 * share the same paint instruction.
+	 * @param pos record position in the color table
+	 * @param size bytes needed by the fixed record
+	 */
 	private void keep(int pos, int size) {
 		this.colr.part(pos, size);
 		this.end = Math.max(this.end, pos + size);
 	}
 
+	/**
+	 * Follow the paint instructions for every glyph and layer, visiting shared instructions
+	 * once. Remove the references to variation data when all values are fixed.
+	 * @return the color table through the last retained record
+	 */
 	private byte[] freeze() {
 		// COLR v0 fallbacks can coexist with the v1 graph.
 		keep(this.colr.u32(4), 6 * this.colr.u16(2));
@@ -109,6 +139,11 @@ final class StaticColor {
 		return Arrays.copyOf(this.out.array(), this.end);
 	}
 
+	/**
+	 * Queue the first paint instruction for each glyph or layer in a list.
+	 * @param list list position, or zero if absent
+	 * @param stride bytes per list entry
+	 */
 	private void roots(int list, int stride) {
 		if (list == 0) {
 			return;
@@ -120,6 +155,10 @@ final class StaticColor {
 		}
 	}
 
+	/**
+	 * Resolve the rectangles that limit which parts of a color glyph are visible.
+	 * @param list start of the clipping list
+	 */
 	private void clips(int list) {
 		if (this.colr.u8(list) != 1) {
 			throw new IllegalArgumentException("Unsupported COLR clip list");
@@ -141,6 +180,11 @@ final class StaticColor {
 		}
 	}
 
+	/**
+	 * Resolve one drawing instruction and queue any other instructions it uses, such as the two
+	 * layers of a composite.
+	 * @param pos instruction position in the original color table
+	 */
 	private void paint(int pos) {
 		int format = this.colr.u8(pos);
 		if (format > 32) {
@@ -182,6 +226,11 @@ final class StaticColor {
 		}
 	}
 
+	/**
+	 * Resolve the six numbers that scale, turn and move a drawing.
+	 * @param pos position of the transformation matrix
+	 * @param variable whether the matrix changes with the axis settings
+	 */
 	private void transform(int pos, boolean variable) {
 		keep(pos, 24);
 		if (variable) {
@@ -194,6 +243,13 @@ final class StaticColor {
 		}
 	}
 
+	/**
+	 * Adjust a series of two-byte values. A radius cannot be negative, while an angle can wrap
+	 * around a full turn.
+	 * @param pos start of the values
+	 * @param count number of fields before the variation index
+	 * @param kind static paint format, or zero for a clipping rectangle
+	 */
 	private void fields(int pos, int count, int kind) {
 		int base = this.colr.i32(pos + 2 * count);
 		for (int i = 0; i < count; i++) {
@@ -210,6 +266,12 @@ final class StaticColor {
 		}
 	}
 
+	/**
+	 * Resolve each color's position and opacity along a gradient. Store the results
+	 * side by side because a fixed color stop takes fewer bytes than a variable one.
+	 * @param line start of the color stop list
+	 * @param variable whether the stops depend on the axis settings
+	 */
 	private void colorLine(int line, boolean variable) {
 		int count = this.colr.u16(line + 1);
 		keep(line, 3 + 6 * count);
@@ -232,10 +294,23 @@ final class StaticColor {
 		}
 	}
 
+	/**
+	 * Adjust opacity and keep it between fully transparent and fully opaque.
+	 * @param pos position of the original opacity
+	 * @param base first variation index for the record
+	 * @param index opacity's index within the record
+	 * @return opacity on a scale from 0 to 16384
+	 */
 	private short alpha(int pos, int base, int index) {
 		return (short) Math.clamp(this.colr.i16(pos) + delta(base, index), 0, 16384);
 	}
 
+	/**
+	 * Find the change to one field of a paint or clipping record.
+	 * @param base first variation index, or -1 for no changes
+	 * @param index field number relative to that index
+	 * @return rounded change in the field's stored units
+	 */
 	private long delta(int base, int index) {
 		if (base == -1) {
 			return 0;

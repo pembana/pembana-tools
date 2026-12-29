@@ -35,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
  */
 class BrotliDecoderTests {
 
+	/** Hexadecimal sample that needs words from the built-in dictionary to restore its text. */
 	private static final String DICTIONARY_STREAM = "1f3400f88d54b5bf1493a3cb34b6b704a61078fa076cd8f1c8ea1308a3965100";
 
 

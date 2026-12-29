@@ -33,9 +33,18 @@ import org.jspecify.annotations.Nullable;
 abstract class TrueTypeGlyphUtils {
 
 
+	/** Group the static operations for writing TrueType outlines. */
 	private TrueTypeGlyphUtils() {
 	}
 
+	/**
+	 * Write the shapes for the selected face and record the position and measurements of each
+	 * glyph. Retain instructions for fitting the shapes to pixels.
+	 * @param face font at the chosen settings
+	 * @param tables destination for the rebuilt tables
+	 * @param metrics collector for glyph measurements
+	 * @throws IOException if the glyph data cannot be written
+	 */
 	static void write(VariableFace face, Map<String, byte[]> tables, StaticMetrics metrics) throws IOException {
 		int count = face.glyphCount();
 		ByteBuffer offsets = ByteBuffer.allocate(4 * (count + 1));
@@ -77,6 +86,11 @@ abstract class TrueTypeGlyphUtils {
 		StaticHintingUtils.freeze(face.tables, face.normalized, tables);
 	}
 
+	/**
+	 * Find the edges of the rounded drawing, leaving out invisible spacing points.
+	 * @param outline positioned glyph
+	 * @return the enclosing rectangle, marked empty if there are no drawing points
+	 */
 	private static StaticMetrics.Bounds bounds(Glyf.Points outline) {
 		if (outline.size() == 0) {
 			return new StaticMetrics.Bounds(0, 0, 0, 0, true);
@@ -96,6 +110,12 @@ abstract class TrueTypeGlyphUtils {
 		return new StaticMetrics.Bounds(left, bottom, right, top, false);
 	}
 
+	/**
+	 * Write the size of the glyph's pixel alignment program followed by its instructions.
+	 * @param out glyph data stream
+	 * @param program instructions, or null to write a zero length
+	 * @throws IOException if the length or instructions cannot be written
+	 */
 	private static void instructions(DataOutputStream out, @Nullable Bytes program) throws IOException {
 		int len = (program != null) ? program.length() : 0;
 		out.writeShort(StaticFont.unsigned(len));
@@ -104,6 +124,14 @@ abstract class TrueTypeGlyphUtils {
 		}
 	}
 
+	/**
+	 * Write adjusted positions for parts such as accents, preserving references to other glyphs
+	 * and any joins defined by matching points.
+	 * @param out glyph data stream
+	 * @param parts source component descriptions and adjusted offsets
+	 * @param program optional pixel alignment instructions
+	 * @throws IOException if the components or instructions cannot be written
+	 */
 	private static void writeComponents(DataOutputStream out, Glyf.Components parts, @Nullable Bytes program)
 			throws IOException {
 		Bytes in = parts.original();
@@ -139,6 +167,15 @@ abstract class TrueTypeGlyphUtils {
 		}
 	}
 
+	/**
+	 * Write the closed paths of a simple glyph. Buffer horizontal and vertical steps separately
+	 * so all point flags can be written first.
+	 * @param out glyph data stream
+	 * @param outline positioned points and path endpoints
+	 * @param xs reusable buffer for horizontal steps
+	 * @param ys reusable buffer for vertical steps
+	 * @throws IOException if the paths or instructions cannot be written
+	 */
 	private static void writeContours(DataOutputStream out, Glyf.Points outline, ByteArrayOutputStream xs,
 			ByteArrayOutputStream ys) throws IOException {
 
@@ -168,6 +205,15 @@ abstract class TrueTypeGlyphUtils {
 		ys.writeTo(out);
 	}
 
+	/**
+	 * Store a step between consecutive points in zero, one or two bytes and describe that
+	 * choice in the point flags.
+	 * @param out buffer for one axis
+	 * @param value signed step in font units
+	 * @param small flag indicating a one-byte magnitude
+	 * @param sameOrPositive flag indicating no change or a positive one-byte step
+	 * @return bits to add to the point's flags
+	 */
 	private static int delta(ByteArrayOutputStream out, int value, int small, int sameOrPositive) {
 		if (value == 0) {
 			return sameOrPositive;

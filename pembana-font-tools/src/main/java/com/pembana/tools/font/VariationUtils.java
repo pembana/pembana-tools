@@ -28,8 +28,10 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Where in the space of a variable font we are, from the tables {@code fvar} and
- * {@code avar}.
+ * Translate settings such as weight into positions along the font's axes. Each axis
+ * is like a slider with a minimum, a default and a maximum defined in {@code fvar}.
+ * The optional {@code avar} table lets the designer change how quickly the drawing
+ * changes as the slider moves.
  *
  * @author Gunnar Hillert
  * @since 1.0
@@ -40,9 +42,15 @@ abstract class VariationUtils {
 	static final double[] NONE = {};
 
 
+	/** Keep the coordinate calculations independent of any one font. */
 	private VariationUtils() {
 	}
 
+	/**
+	 * Read the adjustable properties and their minimum, default and maximum values.
+	 * @param fvar the font's axis definitions
+	 * @return axes in the order used by variation data
+	 */
 	static List<Axis> axes(Bytes fvar) {
 		List<Axis> axes = new ArrayList<>();
 		int start = fvar.u16(4);
@@ -79,6 +87,13 @@ abstract class VariationUtils {
 		return varies ? result : NONE;
 	}
 
+	/**
+	 * Express a setting as a fraction of the distance from the default to the corresponding end
+	 * of the range.
+	 * @param axis axis limits and default
+	 * @param value requested setting, or null for the default
+	 * @return a coordinate from -1 to 1, with zero at the default
+	 */
 	private static double normalizeAxis(Axis axis, @Nullable Double value) {
 		double v = (value != null) ? Math.clamp(value, axis.min(), axis.max()) : axis.defaultValue();
 		v -= axis.defaultValue();
@@ -86,6 +101,12 @@ abstract class VariationUtils {
 		return (range == 0) ? 0 : steps(v / range, 65536);
 	}
 
+	/**
+	 * Apply the font designer's mapping so equal steps on an axis can produce unequal changes
+	 * in the drawing.
+	 * @param avar axis mapping table
+	 * @param result normalized coordinates to adjust in place
+	 */
 	private static void mapAxes(Bytes avar, double[] result) {
 		int version = avar.u16(0);
 		if (version != 1 && version != 2) {
@@ -108,7 +129,8 @@ abstract class VariationUtils {
 	}
 
 	/**
-	 * Apply the simultaneous axis adjustments from version 2 of the avar table.
+	 * Apply the adjustments in version 2 of the {@code avar} table. Calculate them all
+	 * from the same starting positions so changing one axis cannot skew the next.
 	 * @param at normalized coordinates to update in place
 	 * @param map the optional axis index mapping
 	 * @param store the optional variation data
@@ -128,10 +150,24 @@ abstract class VariationUtils {
 		}
 	}
 
+	/**
+	 * Round a coordinate to the precision used at this stage of the conversion.
+	 * @param v coordinate to round
+	 * @param perUnit number of equal steps in one unit
+	 * @return nearest representable coordinate, with ties rounded upward
+	 */
 	private static double steps(double v, int perUnit) {
 		return Math.floor(v * perUnit + 0.5) / perUnit;
 	}
 
+	/**
+	 * Use the two neighboring entries to estimate the mapped position between them.
+	 * @param avar axis mapping table
+	 * @param at byte offset of the first pair
+	 * @param pairs number of input and output pairs
+	 * @param v normalized position to map
+	 * @return the mapped coordinate, or the original value if there are too few pairs
+	 */
 	private static double mapped(Bytes avar, int at, int pairs, double v) {
 		if (pairs < 2) {
 			return v;
@@ -169,7 +205,7 @@ abstract class VariationUtils {
 	}
 
 	/**
-	 * Round to the nearest integer using the HarfBuzz convention.
+	 * Round to the nearest integer, taking ties toward positive infinity as HarfBuzz does.
 	 * @param v the coordinate
 	 * @return the rounded coordinate
 	 */

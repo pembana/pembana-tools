@@ -23,16 +23,20 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Keep the font programs and resolve the control values for a fully pinned TrueType face.
+ * Preserve the instructions that keep strokes legible on a pixel grid. These hints
+ * can depend on the font's weight or width, so the exported font supplies the selected
+ * values whenever an instruction asks for them.
  *
  * @author Gunnar Hillert
  * @since 1.0
  */
 abstract class StaticHintingUtils {
 
+	/** Largest number of values that one variable-length push instruction can supply. */
 	private static final int MAX_PUSH_COUNT = 255;
 
 
+	/** Group the helpers for preserving pixel alignment when exporting a static font. */
 	private StaticHintingUtils() {
 	}
 
@@ -74,6 +78,12 @@ abstract class StaticHintingUtils {
 		}
 	}
 
+	/**
+	 * Check both shared and individual glyph programs for instructions that ask for the current
+	 * variation settings.
+	 * @param source original font tables
+	 * @return whether the static font needs to supply fixed values for {@code GETVARIATION}
+	 */
 	private static boolean usesGetVariation(Tables source) {
 		if (callsGetVariation(source.get("fpgm")) || callsGetVariation(source.get("prep"))) {
 			return true;
@@ -94,6 +104,11 @@ abstract class StaticHintingUtils {
 		return false;
 	}
 
+	/**
+	 * Find the pixel alignment program after the path endpoints or component list.
+	 * @param data glyph record, or null for an empty glyph
+	 * @return the instruction bytes, or null when no program is present
+	 */
 	private static @Nullable Bytes glyphInstructions(@Nullable Bytes data) {
 		if (data == null) {
 			return null;
@@ -143,7 +158,14 @@ abstract class StaticHintingUtils {
 		return false;
 	}
 
-	// Skip literal data so a pushed 0x91 is never interpreted as GETVARIATION.
+	/**
+	 * Count the bytes to skip after a push instruction so a literal {@code 0x91} is never
+	 * mistaken for {@code GETVARIATION}.
+	 * @param code program being scanned
+	 * @param at position just after the instruction
+	 * @param op instruction byte
+	 * @return size of the count and data, or zero for other instructions
+	 */
 	private static int pushLength(Bytes code, int at, int op) {
 		if (op == 0x40 || op == 0x41) {
 			return 1 + code.u8(at) * ((op == 0x40) ? 1 : 2);

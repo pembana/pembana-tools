@@ -38,6 +38,11 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
  */
 class PreparedTests {
 
+	/**
+	 * Identify which expectation about independent conversions failed.
+	 * @param condition whether the expectation holds
+	 * @param message description shown on failure
+	 */
 	private static void check(boolean condition, String message) {
 		assertThat(condition).as(message).isTrue();
 	}
@@ -91,6 +96,12 @@ class PreparedTests {
 		assertThatIllegalArgumentException().isThrownBy(() -> outlines.instance(513));
 	}
 
+	/**
+	 * Compare repeated and concurrent exports with fresh conversions, even after changing the
+	 * original input and earlier results.
+	 * @param path variable test font to prepare
+	 * @throws Exception if reading or converting the font fails or a task is interrupted
+	 */
 	private static void verify(Path path) throws Exception {
 		byte[] source = Files.readAllBytes(path);
 		boolean color = path.toString().endsWith(".woff2");

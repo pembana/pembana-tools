@@ -24,38 +24,53 @@ package com.pembana.tools.font;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Read TrueType outlines from {@code glyf} and {@code loca} and apply glyph variations.
+ * Read and adjust TrueType shapes. A glyph is the drawing used to display a letter,
+ * symbol or part of a character. The {@code loca} table tells us where to find each
+ * drawing in {@code glyf}. A drawing can be a set of paths or a combination of
+ * other glyphs, such as a letter and an accent.
  *
  * @author Gunnar Hillert
  * @since 1.0
  */
 final class Glyf {
 
+	/** Bytes occupied by the contour count and bounding box at the start of a glyph. */
 	static final int HEADER_SIZE = 10;
 
+	/** Depth limit that stops a glyph from referencing itself indefinitely. */
 	private static final int DEEPEST = 16;
 
+	/** Extra points after the outline that mark the horizontal and vertical spacing edges. */
 	private static final int LEFT = 4;
 
+	/** Maximum number of simple glyphs kept for reuse when drawing composite glyphs. */
 	private static final int CACHE_LIMIT = 512; // Power of two for the cache index.
 
+	/** Upper bound on both points and contours for a glyph to qualify for caching. */
 	private static final int MAX_CACHED_POINTS = 256;
 
+	/** Packed descriptions of the shapes that make up the font. */
 	private final Bytes outlines;
 
+	/** Offsets marking where each glyph begins and ends in the outline data. */
 	private final Bytes loca;
 
+	/** Whether offsets are four-byte positions instead of two-byte counts of byte pairs. */
 	private final boolean longOffsets;
 
+	/** Original widths and left margins used to place horizontal spacing points. */
 	private final Metrics metrics;
 
+	/** Original vertical spacing, if the font supports vertical text. */
 	private final @Nullable Metrics heights;
 
+	/** Changes to point positions for the chosen settings, or null when none apply. */
 	private final @Nullable Gvar gvar;
 
-	// Keep a bounded set of small outlines per instance, reused by composite glyphs.
+	/** Small outlines reused within this face, for example an accent shared by many letters. */
 	private final @Nullable Points[] simpleCache;
 
+	/** Glyph occupying each cache slot, so two glyphs mapped to the same slot stay distinct. */
 	private final int[] cachedIds;
 
 
@@ -79,10 +94,20 @@ final class Glyf {
 		this.cachedIds = new int[this.simpleCache.length];
 	}
 
+	/**
+	 * Resolve a glyph and any parts it uses at the chosen settings.
+	 * @param id glyph index
+	 * @return the resulting outline and spacing points
+	 */
 	Points instance(int id) {
 		return points(id, 0);
 	}
 
+	/**
+	 * Check that a glyph exists before following its offsets.
+	 * @param glyph glyph index
+	 * @return the glyph record, or null for a glyph with no stored outline
+	 */
 	private @Nullable Bytes data(int glyph) {
 		if (glyph < 0 || glyph >= this.metrics.glyphCount()) {
 			throw new IllegalArgumentException("font has no glyph " + glyph);
@@ -107,6 +132,13 @@ final class Glyf {
 		return (to == from) ? null : glyf.part(from, to - from);
 	}
 
+	/**
+	 * Read the shape directly or assemble it from other glyphs. Even an empty shape, such as a
+	 * space, needs points for its spacing.
+	 * @param glyph glyph index
+	 * @param depth number of enclosing composite glyphs
+	 * @return positioned points for this face
+	 */
 	private Points points(int glyph, int depth) {
 		if (depth > DEEPEST) {
 			throw new IllegalArgumentException("glyph " + glyph + " contains itself");
@@ -137,6 +169,13 @@ final class Glyf {
 		return result;
 	}
 
+	/**
+	 * Add invisible points so a change in shape can also change the spacing.
+	 * @param outline points to update
+	 * @param glyph glyph index
+	 * @param xMin left edge of the original shape
+	 * @param yMax top edge of the original shape
+	 */
 	private void phantoms(Points outline, int glyph, double xMin, double yMax) {
 		int n = outline.size();
 		outline.x[n] = xMin - this.metrics.leftBearing(glyph);
@@ -147,6 +186,13 @@ final class Glyf {
 		}
 	}
 
+	/**
+	 * Decode the closed paths of a single shape, apply the selected variations and round the
+	 * visible points before other glyphs can reuse them.
+	 * @param glyph glyph index
+	 * @param in original glyph record
+	 * @return positioned points with their paths and drawing instructions
+	 */
 	private Points simple(int glyph, Bytes in) {
 		int contours = in.i16(0);
 		int n = (contours == 0) ? 0 : in.u16(8 + 2 * contours) + 1;
@@ -188,6 +234,16 @@ final class Glyf {
 		return outline;
 	}
 
+	/**
+	 * Recover the positions along one axis by adding each step to the previous position.
+	 * @param in glyph record
+	 * @param at start of the encoded steps
+	 * @param flags storage flags for each point
+	 * @param small bit that marks a one-byte step
+	 * @param same bit that marks a positive short step or an unchanged position
+	 * @param target array to receive absolute positions
+	 * @return offset of the next unread byte
+	 */
 	private static int coordinates(Bytes in, int at, int[] flags, int small, int same, double[] target) {
 		int value = 0;
 		for (int i = 0; i < flags.length; i++) {
@@ -204,6 +260,11 @@ final class Glyf {
 		return at;
 	}
 
+	/**
+	 * Count the pieces of a composite glyph before allocating space for them.
+	 * @param in composite glyph record
+	 * @return number of directly referenced pieces
+	 */
 	private static int componentCount(Bytes in) {
 		int n = 0;
 		int at = HEADER_SIZE;
@@ -217,6 +278,14 @@ final class Glyf {
 		return n;
 	}
 
+	/**
+	 * Assemble a shape such as an accented letter from separately drawn parts. Keep the
+	 * original references so the exporter can still write a composite glyph.
+	 * @param glyph index of the assembled glyph
+	 * @param in composite glyph record
+	 * @param depth current nesting depth
+	 * @return combined points and the adjusted placement of each part
+	 */
 	private Points composite(int glyph, Bytes in, int depth) {
 		int n = componentCount(in);
 		Points offsets = new Points(n, 0);
@@ -280,14 +349,35 @@ final class Glyf {
 		return ((flags & 0x80) == 0) ? size : size + 8;
 	}
 
+	/**
+	 * Locate the optional scale or transformation after the two placement arguments.
+	 * @param flags component flags
+	 * @return byte offset from the start of the component record
+	 */
 	static int matrixOffset(int flags) {
 		return hasWordArguments(flags) ? 8 : 6;
 	}
 
+	/**
+	 * Check how much space the two placement arguments occupy.
+	 * @param flags component flags
+	 * @return whether each argument uses two bytes
+	 */
 	private static boolean hasWordArguments(int flags) {
 		return (flags & 1) != 0;
 	}
 
+	/**
+	 * Transform a component and position it either by a distance or by joining one of its
+	 * points to a point already drawn.
+	 * @param part points of the component
+	 * @param in composite glyph record
+	 * @param at start of this component's description
+	 * @param dx horizontal shift for distance-based placement
+	 * @param dy vertical shift for distance-based placement
+	 * @param destination combined outline to extend
+	 * @param pos first free point in the combined outline
+	 */
 	private static void place(Points part, Bytes in, int at, double dx, double dy, Points destination, int pos) {
 		int flags = in.u16(at);
 		int m = at + matrixOffset(flags);
@@ -349,19 +439,31 @@ final class Glyf {
 	 */
 	static final class Points {
 
+		/** Horizontal coordinates followed by four slots for spacing points. */
 		final double[] x;
 
+		/** Vertical coordinates followed by four slots for spacing points. */
 		final double[] y;
 
+		/**
+		 * For each outline point, whether it lies on the path or controls the bend of a curve.
+		 */
 		final boolean[] on;
 
 		/** The last point of each contour. */
 		final int[] ends;
 
+		/** Optional instructions for adjusting the drawing to a screen's pixel grid. */
 		@Nullable Bytes instructions;
 
+		/** Original component references and adjusted positions, absent for simple glyphs. */
 		@Nullable Components composite;
 
+		/**
+		 * Reserve space for the drawing and its four invisible spacing points.
+		 * @param n number of drawing points or component positions
+		 * @param contours number of closed paths with recorded endpoints
+		 */
 		Points(int n, int contours) {
 			this.x = new double[n + LEFT];
 			this.y = new double[n + LEFT];
@@ -369,6 +471,10 @@ final class Glyf {
 			this.ends = new int[contours];
 		}
 
+		/**
+		 * Count the stored positions without the four extra spacing points.
+		 * @return number of drawing points or component positions
+		 */
 		int size() {
 			return this.on.length;
 		}

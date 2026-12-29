@@ -29,7 +29,9 @@ import org.jspecify.annotations.Nullable;
 import com.pembana.tools.font.StaticMetrics.Bounds;
 
 /**
- * Emit static Type 2 charstrings as a CID-keyed CFF1 font, with CID equal to glyph ID.
+ * Save the drawing instructions for one face as a CFF1 font. Each glyph gets its own
+ * Type 2 drawing program and keeps its original glyph number as its character
+ * identifier (CID).
  *
  * @author Gunnar Hillert
  * @since 1.0
@@ -37,9 +39,20 @@ import com.pembana.tools.font.StaticMetrics.Bounds;
 abstract class StaticCffUtils {
 
 
+	/** Keep conversion helpers separate from the state of each drawing pen. */
 	private StaticCffUtils() {
 	}
 
+	/**
+	 * Draw the selected instance of each variable CFF2 glyph and save it as a fixed CFF1
+	 * program. Measure the drawings at the same time so spacing uses the final shapes.
+	 * @param cff2 source outline table
+	 * @param normalized chosen position on each axis relative to its default
+	 * @param unitsPerEm number of design units in one em
+	 * @param advances horizontal advance of each glyph
+	 * @param psName the PostScript name of the exported face
+	 * @return the static outline table and each glyph's bounds
+	 */
 	static Result freeze(Bytes cff2, double[] normalized, int unitsPerEm, int[] advances, String psName) {
 		int count = advances.length;
 		if (count == 0 || count > 65535 || unitsPerEm < 16 || unitsPerEm > 16384) {
@@ -66,6 +79,12 @@ abstract class StaticCffUtils {
 		return new Result(write(psName, unitsPerEm, dictionaries, fonts, programs, bounds), bounds);
 	}
 
+	/**
+	 * Write a list of items with their start positions and one final end position so a reader
+	 * can jump directly to any item.
+	 * @param out destination for the CFF index
+	 * @param entries items in index order
+	 */
 	private static void index(ByteBuffer out, byte[]... entries) {
 		out.putShort((short) entries.length);
 		if (entries.length == 0) {
@@ -82,6 +101,12 @@ abstract class StaticCffUtils {
 		}
 	}
 
+	/**
+	 * Use a fixed four-byte integer field so an offset can be filled in later without moving
+	 * any following data.
+	 * @param out dictionary being written
+	 * @param value whole number to encode
+	 */
 	private static void integer(ByteBuffer out, int value) {
 		out.put((byte) 29).putInt(value);
 	}
@@ -96,6 +121,11 @@ abstract class StaticCffUtils {
 		real(out, scale);
 	}
 
+	/**
+	 * Pack a decimal number two symbols per byte, including an end marker.
+	 * @param out dictionary being written
+	 * @param value number to encode
+	 */
 	private static void real(ByteBuffer out, BigDecimal value) {
 		String digits = value.toPlainString().replace('.', 'a').replace('-', 'e') + "ff";
 		out.put((byte) 30);
@@ -145,6 +175,11 @@ abstract class StaticCffUtils {
 		return Arrays.copyOf(out.array(), out.position());
 	}
 
+	/**
+	 * Check the length and allowed characters before encoding a PostScript name.
+	 * @param name proposed PostScript name
+	 * @return the name encoded as ASCII bytes
+	 */
 	private static byte[] postScriptName(String name) {
 		if (name.isEmpty() || name.length() > 127) {
 			throw new IllegalArgumentException("Invalid CFF PostScript name");
@@ -158,6 +193,16 @@ abstract class StaticCffUtils {
 		return name.getBytes(StandardCharsets.US_ASCII);
 	}
 
+	/**
+	 * Assemble the CFF1 table and fill in the section addresses once their positions are known.
+	 * @param name the PostScript name
+	 * @param unitsPerEm number of design units in one em
+	 * @param dictionaries settings shared by groups of glyphs
+	 * @param fonts dictionary index for each glyph
+	 * @param programs drawing instructions in glyph order
+	 * @param bounds rectangles used to calculate the overall font bounds
+	 * @return the finished CFF1 table
+	 */
 	private static byte[] write(String name, int unitsPerEm, byte[][] dictionaries, byte[] fonts, byte[][] programs,
 			Bounds[] bounds) {
 
@@ -257,6 +302,11 @@ abstract class StaticCffUtils {
 		return Arrays.copyOf(out.array(), out.position());
 	}
 
+	/**
+	 * Reserve four bytes for an address that will become known later.
+	 * @param out dictionary being written
+	 * @return position at which to fill in the address
+	 */
 	private static int offset(ByteBuffer out) {
 		integer(out, 0);
 		return out.position() - 4;
@@ -270,17 +320,20 @@ abstract class StaticCffUtils {
 	 */
 	record Result(byte[] cff, Bounds[] bounds) {
 
+		/** Compare the table bytes and glyph bounds by content. */
 		@Override
 		public boolean equals(@Nullable Object other) {
 			return other instanceof Result(byte[] data, Bounds[] boxes) && Arrays.equals(this.cff, data) &&
 					Arrays.equals(this.bounds, boxes);
 		}
 
+		/** Include the contents of both arrays in the hash used for lookups. */
 		@Override
 		public int hashCode() {
 			return 31 * Arrays.hashCode(this.cff) + Arrays.hashCode(this.bounds);
 		}
 
+		/** Summarize the result without printing the entire font. */
 		@Override
 		public String toString() {
 			return "Result[cff=" + this.cff.length + " bytes, bounds=" + this.bounds.length +
@@ -291,19 +344,35 @@ abstract class StaticCffUtils {
 
 
 	/**
-	 * Extrema of a cubic Bézier segment along one coordinate, including both endpoints.
+	 * Track the smallest and largest positions along one axis. A new range is empty
+	 * until it receives its first point. For a cubic Bézier curve, include the two
+	 * endpoints and any turns in between.
 	 */
 	private static final class Range {
 
+		/** Smallest coordinate seen, initially above every finite coordinate. */
 		double min = Double.POSITIVE_INFINITY;
 
+		/** Largest coordinate seen, initially below every finite coordinate. */
 		double max = Double.NEGATIVE_INFINITY;
 
+		/**
+		 * Extend the range to include one more position.
+		 * @param value coordinate on this axis
+		 */
 		void add(double value) {
 			this.min = Math.min(this.min, value);
 			this.max = Math.max(this.max, value);
 		}
 
+		/**
+		 * Find how far a curve actually reaches by checking its ends and the places where it
+		 * turns back. The control points can lie outside the drawing.
+		 * @param p0 starting coordinate
+		 * @param p1 first control coordinate
+		 * @param p2 second control coordinate
+		 * @param p3 ending coordinate
+		 */
 		void cubic(double p0, double p1, double p2, double p3) {
 			add(p0);
 			add(p3);
@@ -323,6 +392,14 @@ abstract class StaticCffUtils {
 			}
 		}
 
+		/**
+		 * Include a possible turning point only if it falls inside the curve.
+		 * @param t position along the curve from zero to one
+		 * @param p0 starting coordinate
+		 * @param p1 first control coordinate
+		 * @param p2 second control coordinate
+		 * @param p3 ending coordinate
+		 */
 		private void at(double t, double p0, double p1, double p2, double p3) {
 			if (t <= 0 || t >= 1) {
 				return;
@@ -340,26 +417,42 @@ abstract class StaticCffUtils {
 	 */
 	static final class Pen {
 
+		/** Encoded drawing instructions for the current glyph. */
 		private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
 
+		/** Leftmost and rightmost positions reached by the drawing. */
 		private final Range horizontal = new Range();
 
+		/** Lowest and highest positions reached by the drawing. */
 		private final Range vertical = new Range();
 
+		/** Current horizontal position used to measure the next segment. */
 		private double x;
 
+		/** Current vertical position used to measure the next segment. */
 		private double y;
 
+		/** Previous horizontal position in units of 1/65536 for writing relative steps. */
 		private long lastX;
 
+		/** Previous vertical position in units of 1/65536 for writing relative steps. */
 		private long lastY;
 
+		/** Whether a flex command already encodes the two curves currently being measured. */
 		private boolean flex;
 
+		/**
+		 * Start the program with the glyph's width relative to the shared nominal width.
+		 * @param width signed width difference in font units
+		 */
 		Pen(int width) {
 			number((long) width << 16);
 		}
 
+		/**
+		 * Encode whole numbers compactly and preserve fractions to 16 bits.
+		 * @param fixed signed number scaled by 65536
+		 */
 		private void number(long fixed) {
 			if (fixed < Integer.MIN_VALUE || fixed > Integer.MAX_VALUE) {
 				throw new IllegalArgumentException("CFF1 operand exceeds signed 16.16 range");
@@ -387,6 +480,13 @@ abstract class StaticCffUtils {
 			}
 		}
 
+		/**
+		 * Copy instructions that help a renderer line up strokes with the pixel grid.
+		 * @param op instruction number
+		 * @param values measurements used by the instruction
+		 * @param n number of measurements to write
+		 * @param mask bits selecting the active hints, possibly empty
+		 */
 		void hints(int op, double[] values, int n, Bytes mask) {
 			for (int i = 0; i < n; i++) {
 				number(Math.round(values[i] * 65536));
@@ -397,6 +497,13 @@ abstract class StaticCffUtils {
 			}
 		}
 
+		/**
+		 * Write two joined curves as one flex command. Round the values in place so the
+		 * following measurements use the same precision as the command.
+		 * @param op flex instruction number
+		 * @param values steps to write and round
+		 * @param n number of values in the command
+		 */
 		void beginFlex(int op, double[] values, int n) {
 			this.flex = true;
 			for (int i = 0; i < n; i++) {
@@ -408,10 +515,17 @@ abstract class StaticCffUtils {
 			this.bytes.write(op);
 		}
 
+		/** Resume writing individual segments after measuring both curves of a flex command. */
 		void endFlex() {
 			this.flex = false;
 		}
 
+		/**
+		 * Record a position and write its distance from the previous one unless a flex command
+		 * already includes it.
+		 * @param px absolute horizontal coordinate
+		 * @param py absolute vertical coordinate
+		 */
 		private void point(double px, double py) {
 			// Quantize absolute coordinates before differencing, preventing cumulative drift.
 			long fx = Math.round(px * 65536);
@@ -429,11 +543,21 @@ abstract class StaticCffUtils {
 			}
 		}
 
+		/**
+		 * Start a new path without adding a visible stroke to the bounds.
+		 * @param px starting horizontal coordinate
+		 * @param py starting vertical coordinate
+		 */
 		void moveTo(double px, double py) {
 			point(px, py);
 			this.bytes.write(21);
 		}
 
+		/**
+		 * Draw a straight line and include both endpoints in the glyph bounds.
+		 * @param px ending horizontal coordinate
+		 * @param py ending vertical coordinate
+		 */
 		void lineTo(double px, double py) {
 			this.horizontal.add(this.x);
 			this.horizontal.add(px);
@@ -443,6 +567,15 @@ abstract class StaticCffUtils {
 			this.bytes.write(5);
 		}
 
+		/**
+		 * Measure a cubic curve and write it unless it belongs to an existing flex command.
+		 * @param x1 first control point's horizontal coordinate
+		 * @param y1 first control point's vertical coordinate
+		 * @param x2 second control point's horizontal coordinate
+		 * @param y2 second control point's vertical coordinate
+		 * @param x3 endpoint's horizontal coordinate
+		 * @param y3 endpoint's vertical coordinate
+		 */
 		void cubicTo(double x1, double y1, double x2, double y2, double x3, double y3) {
 			this.horizontal.cubic(this.x, x1, x2, x3);
 			this.vertical.cubic(this.y, y1, y2, y3);
@@ -454,6 +587,10 @@ abstract class StaticCffUtils {
 			}
 		}
 
+		/**
+		 * Round the measured edges to whole font units.
+		 * @return the enclosing rectangle, marked empty when no segments were drawn
+		 */
 		Bounds bounds() {
 			if (this.horizontal.min > this.horizontal.max) {
 				return new Bounds(0, 0, 0, 0, true);
@@ -462,6 +599,10 @@ abstract class StaticCffUtils {
 					VariationUtils.round(this.horizontal.max), VariationUtils.round(this.vertical.max), false);
 		}
 
+		/**
+		 * End the glyph program and check that its length fits the CFF1 limit.
+		 * @return the complete encoded drawing program
+		 */
 		byte[] finish() {
 			this.bytes.write(14);
 			if (this.bytes.size() > 65535) {

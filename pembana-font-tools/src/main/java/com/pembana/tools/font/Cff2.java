@@ -30,51 +30,76 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Evaluate CFF2 charstrings using their selected local subroutines and variation regions.
+ * Draw each glyph by following a short program called a charstring. Its instructions
+ * move a pen, draw lines and bend curves. The selected weight, width and other settings
+ * determine how far the pen moves.
  *
  * @author Gunnar Hillert
  * @since 1.0
  */
 final class Cff2 {
 
+	/** Dictionary key for the list of drawing programs, one per glyph. */
 	private static final int CHAR_STRINGS = 17;
 
+	/** Key giving the length and location of a font's private drawing settings. */
 	private static final int PRIVATE = 18;
 
+	/** Key locating reusable drawing instructions local to one font dictionary. */
 	private static final int LOCAL_SUBRS = 19;
 
+	/** Key selecting which group of variation adjustments to apply. */
 	private static final int VARIATION_INDEX = 22;
 
+	/** Key locating the data that describes how settings affect the drawing. */
 	private static final int VARIATION_STORE = 24;
 
+	/** Key describing how to scale and position coordinates in the font. */
 	private static final int FONT_MATRIX = 1207;
 
+	/** Key locating the list of font dictionaries that supply drawing settings. */
 	private static final int FD_ARRAY = 1236;
 
+	/** Key locating the mapping from each glyph to its font dictionary. */
 	private static final int FD_SELECT = 1237;
 
+	/** Maximum number of values waiting for a CFF2 instruction to use them. */
 	private static final int STACK = 513;
 
+	/** Complete CFF2 table, the starting point for offsets in the top dictionary. */
 	private final Bytes cff;
 
+	/** Drawing programs indexed by glyph number. */
 	private final Index glyphs;
 
+	/** Reusable instruction sequences available to every glyph. */
 	private final Index global;
 
+	/** Mapping from glyphs to font dictionaries, optional when there is only one dictionary. */
 	private final @Nullable Bytes select;
 
+	/** Reusable drawing programs for each font dictionary, with null for missing lists. */
 	private final @Nullable Index[] local;
 
 	/**
-	 * For each font dictionary, which part of the variation store its glyphs start with.
+	 * Starting group of adjustments for the glyphs in each font dictionary.
 	 */
 	private final int[] variationIndex;
 
+	/** How much each region of the design affects this drawing, when available. */
 	private final @Nullable VariationStore variations;
 
+	/** Resolved settings for each group of glyphs, ready to write to the static font. */
 	final List<Map<Integer, double[]>> privateDicts = new ArrayList<>();
 
 
+	/**
+	 * Check the CFF2 header and locate the drawing programs, shared instructions and settings
+	 * needed to draw each glyph at one position in the design.
+	 * @param cff source CFF2 table
+	 * @param at normalized axis settings
+	 * @param glyphCount expected number of glyphs from the font's other tables
+	 */
 	Cff2(Bytes cff, double[] at, int glyphCount) {
 		this.cff = cff;
 		if (cff.u8(0) != 2 || cff.u8(1) != 0 || cff.u8(2) < 5) {
@@ -110,6 +135,12 @@ final class Cff2 {
 		}
 	}
 
+	/**
+	 * Read the location of a required section from a dictionary entry.
+	 * @param dict entries indexed by instruction number
+	 * @param key entry naming the section
+	 * @return byte offset stored as the first value
+	 */
 	private static int offset(Map<Integer, double[]> dict, int key) {
 		double[] value = dict.get(key);
 		if (value == null || value.length == 0) {
@@ -118,6 +149,12 @@ final class Cff2 {
 		return (int) value[0];
 	}
 
+	/**
+	 * Load the settings shared by a group of glyphs. Keep local routines and the starting
+	 * variation index separate from the values written to the static font.
+	 * @param font font dictionary describing the group
+	 * @param i index of the group
+	 */
 	private void readPrivate(Map<Integer, double[]> font, int i) {
 		double[] range = font.get(PRIVATE);
 		if (range == null || range.length < 2) {
@@ -172,6 +209,12 @@ final class Cff2 {
 		return dict;
 	}
 
+	/**
+	 * Check that the variation selector has exactly one whole number.
+	 * @param stack pending dictionary values
+	 * @param n number of values available
+	 * @return the selected variation group
+	 */
 	private static int privateVariationIndex(double[] stack, int n) {
 		if (n != 1 || stack[0] != (int) stack[0]) {
 			throw new IllegalArgumentException("Invalid CFF2 Private DICT vsindex");
@@ -179,6 +222,15 @@ final class Cff2 {
 		return (int) stack[0];
 	}
 
+	/**
+	 * Apply the chosen adjustments to a dictionary entry. For arrays stored as distances
+	 * between successive positions, account for movement of both ends of each distance.
+	 * @param key dictionary key
+	 * @param stack original values
+	 * @param deltas adjustments to the positions
+	 * @param n number of values in this entry
+	 * @return adjusted values in the original storage format
+	 */
 	private static double[] dictValues(int key, double[] stack, double[] deltas, int n) {
 		// DICT arrays encode relative defaults, but variation deltas are per absolute
 		// coordinate. Re-difference the resolved values before writing the CFF1 DICT.
@@ -190,6 +242,11 @@ final class Cff2 {
 		return values;
 	}
 
+	/**
+	 * Find the settings for a glyph, searching ranges when several glyphs share an entry.
+	 * @param glyph glyph index
+	 * @return font dictionary index, zero when the mapping is omitted
+	 */
 	private int fontOf(int glyph) {
 		if (this.select == null) {
 			return 0;
@@ -220,6 +277,12 @@ final class Cff2 {
 		return this.select.unsigned(start + (3 * low + 2) * width, width);
 	}
 
+	/**
+	 * Run the instructions for one glyph and send the resulting shapes to the pen.
+	 * @param glyph glyph index
+	 * @param pen recipient of the drawing commands
+	 * @return index of the font dictionary used to draw the glyph
+	 */
 	int draw(int glyph, StaticCffUtils.Pen pen) {
 		int font = fontOf(glyph);
 		if (font >= this.local.length) {
@@ -234,7 +297,9 @@ final class Cff2 {
 	}
 
 	/**
-	 * Interpolate a run of DICT or charstring operands in place.
+	 * Combine the default values with the changes for the selected axis settings.
+	 * Update drawing instructions in place. For dictionary entries, keep changes
+	 * separate until the distances between neighboring values can be recalculated.
 	 * @param values the operand stack
 	 * @param n number of operands
 	 * @param part variation data index
@@ -273,28 +338,52 @@ final class Cff2 {
 	 */
 	private static final class Reader {
 
+		/** Bytes of the dictionary or drawing program being read. */
 		private final Bytes in;
 
+		/** Position of the next unread byte. */
 		private int at;
 
+		/**
+		 * Start at the first byte of a dictionary or drawing program.
+		 * @param in encoded data to read
+		 */
 		Reader(Bytes in) {
 			this.in = in;
 		}
 
+		/**
+		 * Check whether another instruction or number can start here.
+		 * @return whether any unread bytes remain
+		 */
 		boolean hasRemaining() {
 			return this.at < this.in.length();
 		}
 
+		/**
+		 * Consume the next byte as an unsigned number.
+		 * @return a value from 0 to 255
+		 */
 		int next() {
 			return this.in.u8(this.at++);
 		}
 
+		/**
+		 * Read the bits selecting which pixel alignment instructions apply.
+		 * @param length number of bytes in the selection mask
+		 * @return the mask bytes
+		 */
 		Bytes mask(int length) {
 			Bytes value = this.in.part(this.at, length);
 			this.at += length;
 			return value;
 		}
 
+		/**
+		 * Decode a dictionary number, including decimal values packed two symbols per byte.
+		 * @param b first byte, already consumed
+		 * @return the decoded number
+		 */
 		double dictNumber(int b) {
 			if (b == 29) {
 				int value = this.in.i32(this.at);
@@ -314,6 +403,11 @@ final class Cff2 {
 			return integer(b);
 		}
 
+		/**
+		 * Read a number from a glyph program, allowing both whole and fractional coordinates.
+		 * @param b first byte, already consumed
+		 * @return the drawing value
+		 */
 		double charStringNumber(int b) {
 			if (b == 255) {
 				double value = this.in.fixed(this.at);
@@ -323,6 +417,11 @@ final class Cff2 {
 			return integer(b);
 		}
 
+		/**
+		 * Read a whole number, using extra bytes only for larger magnitudes.
+		 * @param b first byte of the encoded number
+		 * @return the signed value
+		 */
 		private int integer(int b) {
 			if (b == 28) {
 				int value = this.in.i16(this.at);
@@ -341,6 +440,12 @@ final class Cff2 {
 			return -(b - 251) * 256 - next() - 108;
 		}
 
+		/**
+		 * Translate four bits of a decimal number into a digit, a sign or part of its exponent.
+		 * @param v next four-bit symbol
+		 * @param text text of the number assembled so far
+		 * @return whether more symbols are needed
+		 */
 		private static boolean nibble(int v, StringBuilder text) {
 			if (v == 15) {
 				return false;
@@ -363,15 +468,23 @@ final class Cff2 {
 	 */
 	private static final class Index {
 
+		/** Source bytes containing the list of offsets and the entries they locate. */
 		private final Bytes in;
 
 		/** Where the offsets start, after the size of these. */
 		private final int at;
 
+		/** Number of bytes used to store each offset, or zero for an empty list. */
 		private final int size;
 
+		/** Number of entries, excluding the final offset that marks the end of the last one. */
 		final int count;
 
+		/**
+		 * Check that the list of offsets and the data it points to fit inside the source.
+		 * @param in bytes containing the index
+		 * @param start byte position of the entry count
+		 */
 		Index(Bytes in, int start) {
 			this.in = in;
 			this.count = in.u32(start);
@@ -384,14 +497,27 @@ final class Cff2 {
 			}
 		}
 
+		/**
+		 * Account for CFF's convention of numbering the first data byte as one.
+		 * @return position just before the first data byte
+		 */
 		private int base() {
 			return this.at - 1 + this.size * (this.count + 1);
 		}
 
+		/**
+		 * Read the stored offset of an entry or the end of the last entry.
+		 * @param i offset number, from zero through the entry count
+		 * @return one-based position within the data
+		 */
 		private int offset(int i) {
 			return this.in.unsigned(this.at + this.size * i, this.size);
 		}
 
+		/**
+		 * Find the adjustment that converts a compact subroutine call number into a list index.
+		 * @return amount to add to the number in the drawing program
+		 */
 		int subroutineBias() {
 			if (this.count < 1240) {
 				return 107;
@@ -399,6 +525,11 @@ final class Cff2 {
 			return (this.count < 33900) ? 1131 : 32768;
 		}
 
+		/**
+		 * Locate an entry using its offset and the one immediately after it.
+		 * @param i zero-based entry number
+		 * @return a view of just that entry
+		 */
 		Bytes get(int i) {
 			if (i < 0 || i >= this.count) {
 				throw new IllegalArgumentException("no entry " + i + " in table 'CFF2'");
@@ -414,30 +545,50 @@ final class Cff2 {
 	 */
 	private final class Program {
 
+		/** Receives the resolved lines, curves and instructions for the static glyph. */
 		private final StaticCffUtils.Pen pen;
 
+		/** Drawing routines available only to this glyph's group, if any. */
 		private final @Nullable Index subrs;
 
+		/** Numbers waiting to be used by the next drawing instruction. */
 		private final double[] stack = new double[STACK];
 
+		/** Current group of adjustments used to blend values at the selected settings. */
 		private int part;
 
+		/** Number of pending values on the stack. */
 		private int n;
 
+		/** Horizontal position from which the next stroke starts. */
 		private double x;
 
+		/** Vertical position from which the next stroke starts. */
 		private double y;
 
+		/** Whether a move has established a starting point for drawing. */
 		private boolean open;
 
+		/**
+		 * Number of stem hints seen so far, which determines the length of each selection mask.
+		 */
 		private int hints;
 
+		/**
+		 * Start a glyph with the routines and variation settings of its font dictionary.
+		 * @param pen recipient of drawing instructions
+		 * @param font font dictionary index
+		 */
 		Program(StaticCffUtils.Pen pen, int font) {
 			this.pen = pen;
 			this.subrs = Cff2.this.local[font];
 			this.part = Cff2.this.variationIndex[font];
 		}
 
+		/**
+		 * Save a number for a later instruction, checking the stack limit first.
+		 * @param v value to save
+		 */
 		private void push(double v) {
 			if (this.n == this.stack.length) {
 				throw broken();
@@ -445,6 +596,10 @@ final class Cff2 {
 			this.stack[this.n++] = v;
 		}
 
+		/**
+		 * Take the most recent number and require it to be a whole number.
+		 * @return the integer removed from the stack
+		 */
 		private int operand() {
 			if (this.n == 0) {
 				throw broken();
@@ -456,10 +611,18 @@ final class Cff2 {
 			return (int) value;
 		}
 
+		/**
+		 * Report an invalid sequence of glyph instructions.
+		 * @return an exception identifying the CFF2 glyph data
+		 */
 		private IllegalArgumentException broken() {
 			return new IllegalArgumentException("a glyph in table 'CFF2' is broken");
 		}
 
+		/**
+		 * Start a new path by moving the pen without drawing a line.
+		 * @param op instruction selecting a horizontal, vertical or two-axis move
+		 */
 		private void move(int op) {
 			if (this.n != ((op == 21) ? 2 : 1)) {
 				throw broken();
@@ -471,12 +634,27 @@ final class Cff2 {
 			this.n = 0;
 		}
 
+		/**
+		 * Draw a straight segment relative to the pen's current position.
+		 * @param dx horizontal step
+		 * @param dy vertical step
+		 */
 		private void line(double dx, double dy) {
 			this.x += dx;
 			this.y += dy;
 			this.pen.lineTo(this.x, this.y);
 		}
 
+		/**
+		 * Draw a cubic curve. The first two steps locate the points that control the bend and
+		 * the last step reaches the end of the curve.
+		 * @param dx1 horizontal step to the first control point
+		 * @param dy1 vertical step to the first control point
+		 * @param dx2 horizontal step between control points
+		 * @param dy2 vertical step between control points
+		 * @param dx3 horizontal step to the endpoint
+		 * @param dy3 vertical step to the endpoint
+		 */
 		private void curve(double dx1, double dy1, double dx2, double dy2, double dx3, double dy3) {
 			double x1 = this.x + dx1;
 			double y1 = this.y + dy1;
@@ -487,12 +665,19 @@ final class Cff2 {
 			this.pen.cubicTo(x1, y1, x2, y2, this.x, this.y);
 		}
 
+		/** Reject an attempt to draw before the pen has a starting position. */
 		private void needOpen() {
 			if (!this.open) {
 				throw broken();
 			}
 		}
 
+		/**
+		 * Interpret one drawing program or reusable routine. Calls share the pen and pending
+		 * numbers, with a depth limit to stop runaway calls.
+		 * @param in instruction bytes
+		 * @param depth number of enclosing calls
+		 */
 		void run(Bytes in, int depth) {
 			if (depth > 10) {
 				throw broken();
@@ -522,6 +707,11 @@ final class Cff2 {
 			}
 		}
 
+		/**
+		 * Run a shared or local drawing routine selected by the number on the stack.
+		 * @param index available routines, or null if the font supplied none
+		 * @param depth current nesting depth
+		 */
 		private void call(@Nullable Index index, int depth) {
 			if (index == null) {
 				throw broken();
@@ -529,6 +719,12 @@ final class Cff2 {
 			run(index.get(operand() + index.subroutineBias()), depth + 1);
 		}
 
+		/**
+		 * Check and forward instructions that keep strokes aligned to pixels. Each bit in a
+		 * mask selects one of the stems described so far.
+		 * @param op stem or mask instruction
+		 * @param reader reader positioned at the optional mask bytes
+		 */
 		private void hints(int op, Reader reader) {
 			boolean mask = op == 19 || op == 20;
 			if (this.n % 2 != 0 || (!mask && this.n == 0) || (this.open && this.n != 0)) {
@@ -546,6 +742,10 @@ final class Cff2 {
 			this.n = 0;
 		}
 
+		/**
+		 * Dispatch a path instruction and clear its numbers once all segments have been drawn.
+		 * @param op instruction identifying the sequence of lines or curves
+		 */
 		private void draw(int op) {
 			needOpen();
 			if (op >= 26 && (this.n < 4 || this.n % 4 > 1)) {
@@ -570,6 +770,10 @@ final class Cff2 {
 			this.n = 0;
 		}
 
+		/**
+		 * Draw one straight segment for each pair of horizontal and vertical steps.
+		 * @param count number of stack values to use
+		 */
 		private void lines(int count) {
 			if (count <= 0 || count % 2 != 0) {
 				throw broken();
@@ -579,6 +783,10 @@ final class Cff2 {
 			}
 		}
 
+		/**
+		 * Draw a series of right-angle turns, with one distance per segment.
+		 * @param op instruction indicating the direction of the first segment
+		 */
 		private void alternatingLines(int op) {
 			if (this.n == 0) {
 				throw broken();
@@ -590,6 +798,10 @@ final class Cff2 {
 			}
 		}
 
+		/**
+		 * Draw one cubic curve for each group of three coordinate pairs.
+		 * @param count number of stack values to use
+		 */
 		private void curves(int count) {
 			if (count <= 0 || count % 6 != 0) {
 				throw broken();
@@ -599,11 +811,20 @@ final class Cff2 {
 			}
 		}
 
+		/**
+		 * Read the six steps for one curve from the pending values.
+		 * @param i stack position of the first horizontal step
+		 */
 		private void curveAt(int i) {
 			double[] s = this.stack;
 			curve(s[i], s[i + 1], s[i + 2], s[i + 3], s[i + 4], s[i + 5]);
 		}
 
+		/**
+		 * Draw curves whose first and last steps follow the same axis, allowing an extra
+		 * sideways step at the start.
+		 * @param op instruction choosing vertical or horizontal alignment
+		 */
 		private void alignedCurves(int op) {
 			double[] s = this.stack;
 			// The first curve may start with a displacement along the other axis.
@@ -620,6 +841,11 @@ final class Cff2 {
 			}
 		}
 
+		/**
+		 * Draw curves that alternate between horizontal and vertical starts. An extra final
+		 * value can shift the last endpoint.
+		 * @param op instruction selecting the first direction
+		 */
 		private void alternatingCurves(int op) {
 			double[] s = this.stack;
 			boolean horizontal = op == 31;
@@ -634,6 +860,11 @@ final class Cff2 {
 			}
 		}
 
+		/**
+		 * Validate and record a pair of curves that a renderer can simplify at small sizes.
+		 * @param op type of flex instruction
+		 * @param expected number of values this instruction requires
+		 */
 		private void beginFlex(int op, int expected) {
 			if (this.n != expected) {
 				throw broken();

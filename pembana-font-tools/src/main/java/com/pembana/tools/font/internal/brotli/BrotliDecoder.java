@@ -31,8 +31,12 @@ import org.jspecify.annotations.Nullable;
 import com.pembana.tools.font.FontLimits;
 
 /**
- * Decompress Brotli streams (RFC 7932). Prefix codes are stored and decoded as in Mark Adler's
- * puff, with changes. See {@code META-INF/notices/puff.txt}.
+ * Restore the font tables packed into one Brotli stream (RFC 7932). A command can
+ * supply new bytes, repeat bytes already written or select a word from a dictionary.
+ * Short bit patterns represent common choices, so the decoder can read several
+ * instructions from a single byte.
+ * <p>Prefix codes are stored and decoded as in Mark Adler's puff, with changes.
+ * See {@code META-INF/notices/puff.txt}.
  *
  * @author Gunnar Hillert
  * @since 1.0
@@ -40,70 +44,106 @@ import com.pembana.tools.font.FontLimits;
  */
 public final class BrotliDecoder {
 
-	// Leave room for VM array overhead even when a caller sets the largest possible limit.
+	/**
+	 * Largest output buffer the decoder will request, leaving room for array overhead even when
+	 * the caller allows a larger font.
+	 */
 	private static final int MAX_ARRAY_SIZE = Integer.MAX_VALUE - 8;
 
+	/** Order in which the stream describes the symbols used to encode code lengths. */
 	private static final int[] LENGTH_ORDER = { 1, 2, 3, 4, 0, 5, 17, 6, 16, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
 
+	/** Number of bits to consume for each possible four-bit preview of a code length. */
 	private static final int[] LENGTH_BITS = { 2, 2, 2, 3, 2, 2, 2, 4, 2, 2, 2, 3, 2, 2, 2, 4 };
 
+	/** Code length represented by each four-bit preview, paired with {@link #LENGTH_BITS}. */
 	private static final int[] LENGTH_VALUES = { 0, 4, 3, 2, 0, 4, 3, 1, 0, 4, 3, 2, 0, 4, 3, 5 };
 
+	/** First insertion length code in each group of 64 commands. */
 	private static final int[] INSERT_CELLS = { 0, 0, 0, 0, 8, 8, 0, 16, 8, 16, 16 };
 
+	/** First copy length code in each group of 64 commands. */
 	private static final int[] COPY_CELLS = { 0, 8, 0, 8, 0, 8, 16, 0, 16, 8, 16 };
 
+	/** Extra bits needed to specify how many new bytes to insert for each length code. */
 	private static final int[] INSERT_BITS = { 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7, 8, 9, 10, 12, 14,
 			24 };
 
+	/** Extra bits needed to specify how many bytes to copy for each length code. */
 	private static final int[] COPY_BITS = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7, 8, 9, 10, 24 };
 
+	/** Extra bits needed to specify the number of symbols in a block. */
 	private static final int[] COUNT_BITS = { 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 7, 8, 9, 10, 11, 12,
 			13, 24 };
 
+	/** Smallest number of new bytes represented by each insertion length code. */
 	private static final int[] INSERT_BASE = bases(0, INSERT_BITS);
 
+	/** Smallest number of repeated bytes represented by each copy length code. */
 	private static final int[] COPY_BASE = bases(2, COPY_BITS);
 
+	/** Smallest number of symbols represented by each block length code. */
 	private static final int[] COUNT_BASE = bases(1, COUNT_BITS);
 
-	/** For the last distances: which one, and what is added to it. */
+	/** Which recent copy distance to reuse, counting back from zero for the newest. */
 	private static final int[] DISTANCE_INDEX = { 0, 1, 2, 3, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1 };
 
+	/** Small adjustment to add to the recent distance selected by a short distance code. */
 	private static final int[] RECENT_PLUS = { 0, 0, 0, 0, -1, 1, -2, 2, -3, 3, -1, 1, -2, 2, -3, 3 };
 
-	/** By the length of a word, how many bits the number of such words has. */
+	/** Bits needed to select a dictionary word among all words of the same byte length. */
 	private static final int[] WORD_BITS = { 0, 0, 0, 0, 10, 10, 11, 11, 10, 10, 10, 10, 10, 9, 9, 8, 7, 7, 8, 7, 7, 6,
 			6, 5, 5 };
 
+	/** Reads four bytes at once with the first byte in the least significant position. */
 	private static final VarHandle LITTLE_ENDIAN_INT =
 			MethodHandles.byteArrayViewVarHandle(int[].class, ByteOrder.LITTLE_ENDIAN);
 
+	/** Groups byte values so the preceding two bytes can guide decoding of the next byte. */
 	private static final byte[] SIGNED_CONTEXT = signedContext();
 
+	/** Shared dictionary words arranged by their length in bytes. */
 	private static final byte[] WORDS = BrotliDictionaryUtils.builtIn();
 
+	/** Original array containing the compressed stream, possibly alongside other font data. */
 	private final byte[] in;
 
+	/** First byte beyond the compressed stream, even if more font data follows. */
 	private final int end;
 
 	/** Absolute bit offset in the source array. */
 	private long position;
 
+	/** Fixed-size destination that also holds earlier bytes for repeat instructions. */
 	private final byte[] out;
 
+	/** Number of output bytes written so far and the position of the next write. */
 	private int size;
 
+	/** Greatest number of bytes a copy may reach back into the decoded data. */
 	private int window;
 
+	/** Last four copy distances, initialized to the starting values defined by Brotli. */
 	private final int[] recent = { 16, 15, 11, 4 };
 
-	// Count lengths as we read them. Each Code consumes the counts immediately.
+	/**
+	 * Reusable counts of symbols by bit length. Each decoding table consumes them before the
+	 * next set of lengths is read.
+	 */
 	private final int[] lengthCounts = new int[16];
 
+	/** Slot holding the most recently remembered copy distance. */
 	private int newest = 3;
 
 
+	/**
+	 * Limit the reader to one compressed region and allocate exactly the space promised by the
+	 * font directory.
+	 * @param in array containing the compressed stream
+	 * @param from index of the first compressed byte
+	 * @param length compressed length in bytes
+	 * @param expected required number of decoded bytes
+	 */
 	private BrotliDecoder(byte[] in, int from, int length, int expected) {
 		this.in = in;
 		this.position = (long) from << 3;
@@ -150,6 +190,13 @@ public final class BrotliDecoder {
 		return decoder.out;
 	}
 
+	/**
+	 * Calculate where each range of lengths starts. For example, two extra bits allow four
+	 * distinct lengths before the next range begins.
+	 * @param first smallest length in the first range
+	 * @param bits number of extra bits for each range
+	 * @return first length represented by each code
+	 */
 	private static int[] bases(int first, int[] bits) {
 		int[] bases = new int[bits.length];
 		int base = first;
@@ -160,6 +207,10 @@ public final class BrotliDecoder {
 		return bases;
 	}
 
+	/**
+	 * Report a stream that violates the format or the expected size.
+	 * @return an exception identifying malformed Brotli data
+	 */
 	private static IllegalArgumentException broken() {
 		return new IllegalArgumentException("Brotli data is broken");
 	}
@@ -176,6 +227,12 @@ public final class BrotliDecoder {
 		return word >>> ((int) this.position & 7);
 	}
 
+	/**
+	 * Build a final lookup word when fewer than four input bytes remain. Fill the unused high
+	 * bits with zeros so the reader never inspects neighboring font data.
+	 * @param offset first byte to read
+	 * @return remaining bytes packed into the low bits
+	 */
 	private int tail(int offset) {
 		if (offset > this.end) {
 			throw broken();
@@ -187,20 +244,33 @@ public final class BrotliDecoder {
 		return word;
 	}
 
+	/**
+	 * Read a small unsigned value and move forward by exactly its bit count.
+	 * @param n number of bits to consume
+	 * @return the value in the next group of bits
+	 */
 	private int bits(int n) {
 		int value = peek() & ((1 << n) - 1);
 		this.position += n;
 		return value;
 	}
 
-	// RFC 7932 requires zero fill bits at byte boundaries, including the end of the stream.
+	/**
+	 * Move to the next byte boundary and reject nonzero padding, including after the last
+	 * block, as required by RFC 7932.
+	 */
 	private void alignToByte() {
 		if (bits(-(int) this.position & 7) != 0) {
 			throw broken();
 		}
 	}
 
-	// Reserve the whole byte range before skipping metadata or copying an uncompressed block.
+	/**
+	 * Check the entire byte range before skipping metadata or copying an uncompressed block.
+	 * Leave the reader just after that range.
+	 * @param length number of aligned bytes to consume
+	 * @return index of the first byte after padding
+	 */
 	private int takeAlignedBytes(int length) {
 		alignToByte();
 		int start = (int) (this.position >>> 3);
@@ -211,6 +281,10 @@ public final class BrotliDecoder {
 		return start;
 	}
 
+	/**
+	 * Append one byte and reject any attempt to exceed the promised output length.
+	 * @param b value whose low eight bits will be written
+	 */
 	private void put(int b) {
 		if (this.size == this.out.length) {
 			throw broken();
@@ -218,6 +292,12 @@ public final class BrotliDecoder {
 		this.out[this.size++] = (byte) b;
 	}
 
+	/**
+	 * Decode the next symbol from its leading bits. Longer codes need a second lookup, but only
+	 * the bits belonging to the symbol are consumed.
+	 * @param valueCode lookup table for the current kind of symbol
+	 * @return the decoded symbol number
+	 */
 	private int symbol(Code valueCode) {
 		int bits = peek();
 		int entry = valueCode.table[bits & valueCode.mask];
@@ -230,10 +310,20 @@ public final class BrotliDecoder {
 		return entry >>> 4;
 	}
 
+	/**
+	 * Read a new decoding table for a set of possible symbols.
+	 * @param alphabet number of possible symbols
+	 * @return a table mapping bit patterns to symbols
+	 */
 	private Code code(int alphabet) {
 		return code(new byte[alphabet]);
 	}
 
+	/**
+	 * Read either a short list of symbols or a full description of their bit lengths.
+	 * @param lengths cleared work array with one slot per possible symbol
+	 * @return the resulting decoding table
+	 */
 	private Code code(byte[] lengths) {
 		int skip = bits(2);
 		if (skip == 1) {
@@ -245,6 +335,11 @@ public final class BrotliDecoder {
 		return new Code(lengths, limit, this.lengthCounts);
 	}
 
+	/**
+	 * Decode the short form for one to four distinct symbols, rejecting repeats or numbers
+	 * outside the allowed range.
+	 * @param lengths array to receive the bit length for each symbol
+	 */
 	private void simpleCode(byte[] lengths) {
 		Arrays.fill(this.lengthCounts, 0);
 		int alphabet = lengths.length;
@@ -272,6 +367,11 @@ public final class BrotliDecoder {
 		}
 	}
 
+	/**
+	 * Build the small table used to read the bit lengths of a larger decoding table.
+	 * @param skip number of leading entries omitted in the prescribed order
+	 * @return a table for decoding lengths and repeat instructions
+	 */
 	private Code codeLengthCode(int skip) {
 		byte[] own = new byte[18];
 		Arrays.fill(this.lengthCounts, 0);
@@ -294,6 +394,13 @@ public final class BrotliDecoder {
 		return new Code(own, own.length, this.lengthCounts);
 	}
 
+	/**
+	 * Expand individual lengths and repeat instructions, checking that the resulting codes fill
+	 * exactly the available range of bit patterns.
+	 * @param lengths cleared array to receive each symbol's bit length
+	 * @param skip number of initial length entries to skip
+	 * @return number of symbol positions described before the remaining zero lengths
+	 */
 	private int readLengths(byte[] lengths, int skip) {
 		Code code = codeLengthCode(skip);
 		Arrays.fill(this.lengthCounts, 0);
@@ -328,7 +435,15 @@ public final class BrotliDecoder {
 		return i;
 	}
 
-	// Return the number of slots occupied by this run in a 15-bit prefix code.
+	/**
+	 * Record a run of equal lengths and account for the space it occupies among all possible
+	 * 15-bit patterns.
+	 * @param lengths destination for the lengths
+	 * @param start first symbol in the run
+	 * @param count number of symbols in the run
+	 * @param length bits per symbol, or zero for unused symbols
+	 * @return number of 15-bit patterns covered by the run
+	 */
 	private int fillLengths(byte[] lengths, int start, int count, int length) {
 		if (count > lengths.length - start) {
 			throw broken();
@@ -341,7 +456,13 @@ public final class BrotliDecoder {
 		return count << (15 - length);
 	}
 
-	// Consecutive repeat codes extend the previous run instead of starting a new one.
+	/**
+	 * Decode a repetition count. Consecutive instructions for the same length extend the
+	 * existing run.
+	 * @param symbol code for repeating the previous length or zero
+	 * @param previous length of the run so far, or zero for a new run
+	 * @return total length of the extended run
+	 */
 	private int repeatCount(int symbol, int previous) {
 		int extra = symbol - 14;
 		int base = (previous == 0) ? 0 : (previous - 2) << extra;
@@ -349,7 +470,7 @@ public final class BrotliDecoder {
 	}
 
 	/**
-	 * Read a variable-length count.
+	 * Read a count that uses fewer bits for small numbers.
 	 * @return a count from 1 to 256
 	 */
 	private int count() {
@@ -394,6 +515,11 @@ public final class BrotliDecoder {
 		return map;
 	}
 
+	/**
+	 * Recover table numbers from positions in a list that moves each chosen item to the front,
+	 * keeping frequent choices near the start.
+	 * @param map positions to replace with their original table numbers
+	 */
 	private static void inverseMoveToFront(int[] map) {
 		int[] order = new int[256];
 		for (int i = 0; i < order.length; i++) {
@@ -411,6 +537,13 @@ public final class BrotliDecoder {
 		}
 	}
 
+	/**
+	 * Read several decoding tables for the same set of symbols, reusing the temporary array of
+	 * bit lengths.
+	 * @param n number of tables
+	 * @param alphabet number of possible symbols per table
+	 * @return decoding tables in stream order
+	 */
 	private Code[] codes(int n, int alphabet) {
 		Code[] codes = new Code[n];
 		// Code retains only its lookup table. Reuse one length buffer for this alphabet.
@@ -424,7 +557,13 @@ public final class BrotliDecoder {
 		return codes;
 	}
 
-	// Resolve each context once per meta-block, outside the literal and distance loops.
+	/**
+	 * Resolve the table for each context once per meta-block so the decoder can look it up
+	 * directly for each byte or distance.
+	 * @param map table number for each context
+	 * @param codes available decoding tables
+	 * @return a decoding table for each context
+	 */
 	private static Code[] mapCodes(int[] map, Code[] codes) {
 		Code[] result = new Code[map.length];
 		for (int i = 0; i < map.length; i++) {
@@ -433,6 +572,10 @@ public final class BrotliDecoder {
 		return result;
 	}
 
+	/**
+	 * Decode the stream one block at a time. At the end, check both that every input byte was
+	 * consumed and that the output has exactly the promised size.
+	 */
 	private void run() {
 		this.window = (1 << windowBits()) - 16;
 		boolean last;
@@ -450,6 +593,10 @@ public final class BrotliDecoder {
 		}
 	}
 
+	/**
+	 * Read how far a copy can reach back, rejecting the reserved bit pattern.
+	 * @return exponent used to calculate the history window size
+	 */
 	private int windowBits() {
 		if (bits(1) == 0) {
 			return 16;
@@ -465,6 +612,11 @@ public final class BrotliDecoder {
 		return (suffix == 0) ? 17 : 8 + suffix;
 	}
 
+	/**
+	 * Read one section of the stream, called a meta-block. Skip metadata, copy plain bytes
+	 * directly or decode compressed commands as its header directs.
+	 * @param last whether this is the final section
+	 */
 	private void readMetaBlock(boolean last) {
 		int nibbles = bits(2) + 4;
 		if (nibbles == 7) {
@@ -490,7 +642,14 @@ public final class BrotliDecoder {
 		}
 	}
 
-	// RFC 7932 section 9.2 forbids a redundant high nibble (MLEN) or byte (MSKIPLEN).
+	/**
+	 * Read a length stored as one less than its value. Reject an unnecessary leading zero group
+	 * as required by RFC 7932 section 9.2.
+	 * @param units number of groups in the encoded value
+	 * @param bitsPerUnit four for a data length or eight for a metadata length
+	 * @param minimumUnits fewest groups allowed by this representation
+	 * @return the actual byte count
+	 */
 	private int readLength(int units, int bitsPerUnit, int minimumUnits) {
 		int encoded = bits(units * bitsPerUnit);
 		if (units > minimumUnits && (encoded >>> ((units - 1) * bitsPerUnit)) == 0) {
@@ -499,6 +658,11 @@ public final class BrotliDecoder {
 		return encoded + 1;
 	}
 
+	/**
+	 * Decode commands that alternate between inserting new bytes and copying earlier data.
+	 * Distances beyond the available history select words from the built-in dictionary.
+	 * @param until first output position beyond this meta-block
+	 */
 	private void compressed(int until) {
 		Blocks literalBlocks = new Blocks();
 		Blocks commandBlocks = new Blocks();
@@ -548,6 +712,14 @@ public final class BrotliDecoder {
 		}
 	}
 
+	/**
+	 * Decode new bytes using the preceding bytes as context. Switch decoding rules when the run
+	 * crosses a block boundary.
+	 * @param block tracker for blocks of new bytes
+	 * @param modes method of choosing a context for each block type
+	 * @param literals decoding tables indexed by block type and context
+	 * @param inserted number of new bytes to append
+	 */
 	private void insertLiterals(Blocks block, int[] modes, Code[] literals, int inserted) {
 		while (inserted > 0) {
 			// The context mode and prefix codes stay fixed up to the next block boundary.
@@ -566,6 +738,13 @@ public final class BrotliDecoder {
 		}
 	}
 
+	/**
+	 * Classify the recent output to select a decoding table for the next byte.
+	 * @param mode rule for interpreting the previous bytes
+	 * @param p1 most recent byte, or zero at the start
+	 * @param p2 second most recent byte, or zero if unavailable
+	 * @return context number from 0 to 63
+	 */
 	private static int context(int mode, int p1, int p2) {
 		return switch (mode) {
 			case 0 -> p1 & 0x3F;
@@ -575,7 +754,11 @@ public final class BrotliDecoder {
 		};
 	}
 
-	// RFC 7932 signed-byte contexts use eight nonuniform ranges.
+	/**
+	 * Group all possible byte values into the eight unequal ranges specified by RFC 7932 for
+	 * signed-byte contexts.
+	 * @return a group number for every byte value
+	 */
 	private static byte[] signedContext() {
 		int[] limits = { 1, 16, 64, 128, 192, 240, 255, 256 };
 		byte[] context = new byte[256];
@@ -587,6 +770,13 @@ public final class BrotliDecoder {
 		return context;
 	}
 
+	/**
+	 * Expand a dictionary word and check its final size because a transformation may add or
+	 * remove letters.
+	 * @param length original word length in bytes
+	 * @param number combined word and transformation index
+	 * @param until first output position beyond this meta-block
+	 */
 	private void copyFromDictionary(int length, int number, int until) {
 		word(length, number);
 		if (this.size > until) {
@@ -594,6 +784,13 @@ public final class BrotliDecoder {
 		}
 	}
 
+	/**
+	 * Repeat bytes from earlier in the output. When the source and destination overlap, newly
+	 * written bytes supply the rest of the pattern.
+	 * @param distance number of bytes to look back
+	 * @param copied number of bytes to append
+	 * @param until first output position beyond this meta-block
+	 */
 	private void copyFromHistory(int distance, int copied, int until) {
 		if (copied > until - this.size) {
 			throw broken();
@@ -610,6 +807,14 @@ public final class BrotliDecoder {
 		this.size += copied;
 	}
 
+	/**
+	 * Turn a distance code into a copy distance, using a recent value, a directly encoded
+	 * distance or extra bits from the stream.
+	 * @param code encoded distance symbol
+	 * @param postfix number of low bits carried directly in longer codes
+	 * @param direct number of distances that need no extra bits after the short codes
+	 * @return the decoded backward distance
+	 */
 	private int distance(int code, int postfix, int direct) {
 		if (code < 16) {
 			int distance = this.recent[this.newest - DISTANCE_INDEX[code] & 3] + RECENT_PLUS[code];
@@ -629,7 +834,7 @@ public final class BrotliDecoder {
 	}
 
 	/**
-	 * Append a transformed word from the static dictionary.
+	 * Copy a dictionary word, trimming or capitalizing it and adding any surrounding text.
 	 * @param length length of the untransformed word
 	 * @param number combined word and transformation index
 	 */
@@ -664,6 +869,10 @@ public final class BrotliDecoder {
 		affix(BrotliData.suffix(transform));
 	}
 
+	/**
+	 * Append the leading or trailing text chosen for a dictionary word.
+	 * @param number index of the text in the shared list
+	 */
 	private void affix(int number) {
 		String affix = BrotliData.AFFIXES[number];
 		for (int i = 0; i < affix.length(); i++) {
@@ -699,15 +908,26 @@ public final class BrotliDecoder {
 	 */
 	private static final class Code {
 
+		/** Maximum number of leading bits examined in the first lookup. */
 		private static final int ROOT_BITS = 9;
 
+		/** Selects the low bits of the preview that form the first lookup index. */
 		final int mask;
 
-		// At most 704 symbols, 512 root entries and one partially filled prefix
-		// per suffix width (2 + 4 + ... + 64). Both symbols and offsets fit in
-		// 11 bits, leaving four bits for the length and one for the sign.
+		/**
+		 * First and second lookup levels in one array. At most 704 symbols, 512 first-level
+		 * entries and one partially filled group per suffix width keep indices within 11 bits.
+		 * Four more bits store the length and one stores the sign.
+		 */
 		final short[] table;
 
+		/**
+		 * Assign bit patterns in order of length and symbol number. A single possible symbol
+		 * needs no input bits because there is no choice to make.
+		 * @param lengths bits per symbol, with zero for unused symbols
+		 * @param limit number of symbol positions to examine
+		 * @param next counts by length, reused to track the next available code
+		 */
 		Code(byte[] lengths, int limit, int[] next) {
 			// Convert the length counts to the first canonical code of each length.
 			int max = 0;
@@ -743,8 +963,14 @@ public final class BrotliDecoder {
 			}
 		}
 
-		// Codes are consecutive in canonical order. Starting at the longest ones
-		// assigns each shared prefix exactly the number of suffix bits it needs.
+		/**
+		 * Allocate a second lookup for each shared prefix of a long code. Working from the
+		 * longest codes down gives each group enough bits to distinguish its symbols.
+		 * @param next first code of each length
+		 * @param max longest code in bits
+		 * @param rootSize number of first-level entries
+		 * @return lookup storage with links to the second level
+		 */
 		private static short[] buildTable(int[] next, int max, int rootSize) {
 			short[] table = new short[tableSize(next, max, rootSize)];
 			int prefix = rootSize;
@@ -762,6 +988,13 @@ public final class BrotliDecoder {
 			return table;
 		}
 
+		/**
+		 * Count the entries needed for the first lookup and all groups of longer codes.
+		 * @param next first code of each length
+		 * @param max longest code in bits
+		 * @param rootSize number of first-level entries
+		 * @return total number of entries to allocate
+		 */
 		private static int tableSize(int[] next, int max, int rootSize) {
 			int size = rootSize;
 			int prefix = rootSize;
@@ -774,6 +1007,13 @@ public final class BrotliDecoder {
 			return size;
 		}
 
+		/**
+		 * Fill every entry that starts with this code so extra preview bits from the next
+		 * symbol cannot change the result.
+		 * @param symbol decoded symbol number
+		 * @param length number of bits in the code
+		 * @param code assigned bit pattern before reversing it for lookup
+		 */
 		private void add(int symbol, int length, int code) {
 			// Brotli transmits prefix codes most significant bit first in a little-endian stream.
 			int reversed = Integer.reverse(code) >>> (Integer.SIZE - length);
@@ -801,18 +1041,31 @@ public final class BrotliDecoder {
 	 */
 	private final class Blocks {
 
+		/** Number of block types available for this sequence of symbols. */
 		final int types = count();
 
+		/** Table for choosing the next block type, absent when the type never changes. */
 		private final @Nullable Code typeCode;
 
+		/** Table for decoding block lengths, needed only when there are multiple types. */
 		private final @Nullable Code countCode;
 
+		/** Current block type, used to select the decoding rules for its symbols. */
 		int type;
 
+		/** Last block type, which a short instruction can select again. */
 		private int previous = 1;
 
+		/**
+		 * Symbols remaining before a type change. A single type starts with enough for the
+		 * entire meta-block.
+		 */
 		private int left = 1 << 28;
 
+		/**
+		 * Read the rules for switching block types and the length of the first block when
+		 * switching is possible.
+		 */
 		Blocks() {
 			this.typeCode = (this.types < 2) ? null : code(this.types + 2);
 			this.countCode = (this.types < 2) ? null : code(26);
@@ -821,6 +1074,10 @@ public final class BrotliDecoder {
 			}
 		}
 
+		/**
+		 * Combine the block length code with its extra bits.
+		 * @return number of symbols in the next block
+		 */
 		private int length() {
 			if (this.countCode == null) {
 				throw broken();
@@ -829,12 +1086,20 @@ public final class BrotliDecoder {
 			return COUNT_BASE[symbol] + bits(COUNT_BITS[symbol]);
 		}
 
+		/**
+		 * Reserve one symbol, moving to the next block if needed.
+		 * @return block type to use for that symbol
+		 */
 		int nextType() {
 			take(1);
 			return this.type;
 		}
 
-		// Consume at most the remainder of the current block and expose its type.
+		/**
+		 * Reserve symbols from one block and expose its type to the caller.
+		 * @param requested number of symbols still needed
+		 * @return number that can be read under the current rules
+		 */
 		int take(int requested) {
 			if (this.left == 0) {
 				if (this.typeCode == null) {

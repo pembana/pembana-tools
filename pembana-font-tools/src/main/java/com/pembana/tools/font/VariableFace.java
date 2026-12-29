@@ -28,37 +28,57 @@ import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Resolves design coordinates, variation stores, and global metrics for a single
- * instance.
+ * Bring together the shapes, spacing and style information for one choice of font
+ * settings. For example, exporting regular and bold text from the same source creates
+ * two faces that share the source tables but calculate their own measurements.
  *
  * @author Gunnar Hillert
  * @since 1.0
  */
 final class VariableFace {
 
+	/** Decoded source tables used to calculate this face. */
 	final Tables tables;
 
+	/** One coordinate per axis on a scale from -1 to 1, with zero at the default. */
 	final double[] normalized;
 
+	/** Original horizontal spacing, before applying the selected settings. */
 	final Metrics metrics;
 
+	/** Reader for TrueType glyph shapes, absent when the font uses CFF2 curves. */
 	private final @Nullable Glyf outlines;
 
+	/** Changes to horizontal spacing at the chosen settings, if supplied by the font. */
 	private final @Nullable VariationStore widths;
 
+	/** Original spacing for vertical text, or null for a font without vertical metrics. */
 	final @Nullable Metrics vertical;
 
+	/** Changes to vertical spacing at the chosen settings, when available. */
 	private final @Nullable VariationStore heights;
 
+	/** Adjustments to measurements that apply to the whole font, such as line spacing. */
 	private final @Nullable VariationStore globals;
 
+	/** Settings the caller explicitly chose, in the original units of each axis. */
 	private final Map<String, Double> values;
 
+	/** Available axes and their ranges in the order used by the font. */
 	private final List<Axis> axes;
 
+	/** Rule for choosing a glyph width when two sources of spacing data are available. */
 	private final StaticFont.Advances policy;
 
 
+	/**
+	 * Resolve a set of choices such as weight and width into the coordinates used to draw and
+	 * space every glyph in this face.
+	 * @param tables decoded source tables
+	 * @param axes available axes in font order
+	 * @param requested settings by axis tag
+	 * @param policy rule for selecting horizontal advances
+	 */
 	VariableFace(Tables tables, List<Axis> axes, Map<String, ? extends Number> requested, StaticFont.Advances policy) {
 		this.policy = policy;
 		this.tables = tables;
@@ -86,6 +106,13 @@ final class VariableFace {
 		this.globals = (store != null) ? new VariationStore(store, at) : null;
 	}
 
+	/**
+	 * Reject unknown axes and values outside the ranges the font supports. Leave unspecified
+	 * axes out so they can use their defaults.
+	 * @param axes available settings and their limits
+	 * @param requested values chosen by the caller
+	 * @return validated values sorted by tag
+	 */
 	private static Map<String, Double> validatedValues(List<Axis> axes, Map<String, ? extends Number> requested) {
 		Map<String, Double> coordinates = new TreeMap<>();
 		for (Map.Entry<String, ? extends Number> entry : requested.entrySet()) {
@@ -108,14 +135,31 @@ final class VariableFace {
 		return coordinates;
 	}
 
+	/**
+	 * Locate the adjustments to horizontal or vertical spacing for this face.
+	 * @param tables source font tables
+	 * @param tag {@code HVAR} for horizontal or {@code VVAR} for vertical spacing
+	 * @param at normalized settings, empty for the default face
+	 * @return the adjustments, or null if none are needed or available
+	 */
 	private static @Nullable VariationStore metricVariations(Tables tables, String tag, double[] at) {
 		return (at.length > 0 && tables.has(tag)) ? new VariationStore(tables.need(tag).requiredRef32(4), at) : null;
 	}
 
+	/**
+	 * Count the glyph slots, including those with no visible outline.
+	 * @return number of glyphs in the source font
+	 */
 	int glyphCount() {
 		return this.metrics.glyphCount();
 	}
 
+	/**
+	 * Draw a TrueType glyph at the selected settings, including the extra points that determine
+	 * its spacing.
+	 * @param id glyph index
+	 * @return the positioned points and contour boundaries
+	 */
 	Glyf.Points points(int id) {
 		if (this.outlines == null) {
 			throw new IllegalStateException("TrueType outlines must not be null");
@@ -123,6 +167,13 @@ final class VariableFace {
 		return this.outlines.instance(id);
 	}
 
+	/**
+	 * Find how far to move the pen after drawing a glyph. Depending on the width policy, use
+	 * the distance between its invisible spacing points or adjust the original width.
+	 * @param id glyph index
+	 * @param points positioned TrueType points, or null for CFF2
+	 * @return nonnegative horizontal advance in font units
+	 */
 	int advance(int id, Glyf.@Nullable Points points) {
 		if (points != null && this.tables.has("gvar") &&
 				(this.policy == StaticFont.Advances.STATIC || this.widths == null)) {
@@ -132,6 +183,14 @@ final class VariableFace {
 		return Math.max(0, this.metrics.advance(id) + delta(id, false, 8));
 	}
 
+	/**
+	 * Find the change to one spacing measurement. Advances can use the glyph index directly
+	 * when the font omits a mapping table.
+	 * @param id glyph index
+	 * @param vert whether to read vertical spacing
+	 * @param field byte offset of the desired mapping in the spacing table
+	 * @return rounded adjustment in font units, or zero when unavailable
+	 */
 	int delta(int id, boolean vert, int field) {
 		VariationStore store = vert ? this.heights : this.widths;
 		if (store == null) {
@@ -144,19 +203,38 @@ final class VariableFace {
 		return VariationUtils.round(store.mapped(map, id));
 	}
 
+	/**
+	 * Find a readable label in the source font's name table.
+	 * @param id numeric name identifier
+	 * @return the preferred text, or null if unavailable
+	 */
 	@Nullable String name(int id) {
 		return FontNameUtils.find(this.tables.need("name"), id);
 	}
 
+	/**
+	 * Prefer the typographic family name and fall back to the older family record.
+	 * @return the family name, or null if neither record is available
+	 */
 	@Nullable String family() {
 		String text = name(16);
 		return (text != null) ? text : name(1);
 	}
 
+	/**
+	 * Get the caller's choices for use in style names and flags.
+	 * @return explicit settings keyed by axis tag
+	 */
 	Map<String, Double> axisValues() {
 		return this.values;
 	}
 
+	/**
+	 * Look up a setting, using the axis default when the caller omitted it.
+	 * @param tag axis identifier
+	 * @param fallback value to use when the font has no such axis
+	 * @return the effective setting
+	 */
 	private double value(String tag, double fallback) {
 		for (Axis axis : this.axes) {
 			if (axis.tag().equals(tag)) {
@@ -166,14 +244,27 @@ final class VariableFace {
 		return fallback;
 	}
 
+	/**
+	 * Determine the weight, using the original weight class for fonts without a weight axis.
+	 * @return weight for the exported face
+	 */
 	double weight() {
 		return value("wght", this.tables.need("OS/2").u16(4));
 	}
 
+	/**
+	 * Check both the original style flags and the selected italic and slant axes.
+	 * @return whether to mark this face as italic
+	 */
 	boolean italic() {
 		return (this.tables.need("OS/2").u16(62) & 0x201) != 0 || value("ital", 0) >= 0.5 || value("slnt", 0) != 0;
 	}
 
+	/**
+	 * Look up how much a font-wide measurement changes at the selected settings.
+	 * @param tag four-character measurement name in {@code MVAR}
+	 * @return rounded adjustment in font units, or zero if the measurement is unchanged
+	 */
 	int change(String tag) {
 		if (this.globals == null) {
 			return 0;

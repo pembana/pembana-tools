@@ -31,6 +31,7 @@ import java.util.Map;
 public abstract class StaticTrueType {
 
 
+	/** Retain the original static entry point without creating converter objects. */
 	private StaticTrueType() {
 	}
 

@@ -34,12 +34,19 @@ import java.util.zip.CRC32;
  */
 final class BrotliDictionaryUtils {
 
+	/** Shared word list loaded from the packaged dictionary and checked before first use. */
 	private static final byte[] DICTIONARY = load();
 
 
+	/** Allow all decoders to use the same dictionary through a static accessor. */
 	private BrotliDictionaryUtils() {
 	}
 
+	/**
+	 * Read the bundled word list and verify its length and checksum so a damaged resource
+	 * cannot silently change the decoded bytes.
+	 * @return the verified dictionary bytes
+	 */
 	private static byte[] load() {
 		try (InputStream in = BrotliDictionaryUtils.class.getResourceAsStream("brotli-dictionary.bin")) {
 			if (in == null) {
@@ -58,6 +65,10 @@ final class BrotliDictionaryUtils {
 		}
 	}
 
+	/**
+	 * Supply the shared dictionary without allocating a new copy for each font.
+	 * @return the original dictionary array, which callers must leave unchanged
+	 */
 	static byte[] builtIn() {
 		return DICTIONARY;
 	}

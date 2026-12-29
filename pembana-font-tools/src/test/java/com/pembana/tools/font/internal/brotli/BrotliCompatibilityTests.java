@@ -39,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
  */
 class BrotliCompatibilityTests {
 
+	/** Directory containing the compressed samples referenced by the compatibility cases. */
 	private static final Path FIXTURES = Path.of("src/test/resources/fixtures/brotli");
 
 
@@ -78,6 +79,12 @@ class BrotliCompatibilityTests {
 		}
 	}
 
+	/**
+	 * Verify that a malformed stream is rejected for a particular proposed output size.
+	 * @param name case name for failure reports
+	 * @param encoded malformed compressed bytes
+	 * @param size requested output length in bytes
+	 */
 	private static void assertRejected(String name, byte[] encoded, int size) {
 		assertThatIllegalArgumentException().as("%s with output size %d", name, size)
 				.isThrownBy(() -> BrotliDecoder.decompress(encoded, 0, encoded.length, size));

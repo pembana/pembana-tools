@@ -50,11 +50,20 @@ import org.jspecify.annotations.Nullable;
  */
 public final class StaticFont {
 
+	/** Decoded font tables shared by all conversions of this source. */
 	private final Tables tables;
 
+	/** Adjustable properties, such as weight and width, in the order the font uses them. */
 	private final List<Axis> axes;
 
 
+	/**
+	 * Load the tables and check that the font offers adjustable outlines. Reusable fonts must
+	 * keep their own bytes so later changes to the caller's array cannot affect them.
+	 * @param source variable WOFF2, TTF or OTF data
+	 * @param limits input and decoded size limits
+	 * @param snapshot whether to copy uncompressed input for repeated use
+	 */
 	private StaticFont(byte[] source, FontLimits limits, boolean snapshot) {
 		requireArgument(source, "Source");
 		requireArgument(limits, "Limits").checkInput(source.length);
@@ -186,6 +195,13 @@ public final class StaticFont {
 		return export(new VariableFace(this.tables, this.axes, axes, advances));
 	}
 
+	/**
+	 * Report a missing argument by name so the caller can tell which input to supply.
+	 * @param <T> type of the argument
+	 * @param value argument to check
+	 * @param name label for the error message
+	 * @return the same value once known to be non-null
+	 */
 	private static <T> T requireArgument(@Nullable T value, String name) {
 		if (value == null) {
 			throw new IllegalArgumentException(name + " must not be null");
@@ -193,6 +209,13 @@ public final class StaticFont {
 		return value;
 	}
 
+	/**
+	 * Turn the selected settings into a standalone font. Resolve layout and color choices, draw
+	 * the glyphs and use their final measurements to update the spacing.
+	 * @param face source font with one set of axis values
+	 * @return complete TTF or OTF file contents
+	 * @throws IOException if writing the glyph data fails
+	 */
 	private static byte[] export(VariableFace face) throws IOException {
 		TreeMap<String, byte[]> tables = new TreeMap<>();
 		for (String tag : List.of("cmap", "OS/2", "head", "hhea", "post", "GSUB", "GPOS", "GDEF", "kern", "vhea",
@@ -231,10 +254,20 @@ public final class StaticFont {
 		return sfnt(tables);
 	}
 
+	/**
+	 * Round a measurement to the nearest whole font unit and check that it fits.
+	 * @param x measurement in font units
+	 * @return the rounded signed 16-bit value
+	 */
 	static short signed(double x) {
 		return signed(Math.round(x));
 	}
 
+	/**
+	 * Check that a signed font value fits in two bytes before narrowing it.
+	 * @param i whole number to store
+	 * @return the same value as a signed short
+	 */
 	static short signed(long i) {
 		if (i < Short.MIN_VALUE || i > Short.MAX_VALUE) {
 			throw new IllegalArgumentException("int16 out of range");
@@ -242,6 +275,12 @@ public final class StaticFont {
 		return (short) i;
 	}
 
+	/**
+	 * Preserve all 16 bits of an unsigned font value when writing through Java's signed short
+	 * type. Values above 32767 appear negative in Java.
+	 * @param i number from 0 to 65535
+	 * @return the two bytes to store
+	 */
 	static short unsigned(long i) {
 		if (i < 0 || i > 65535) {
 			throw new IllegalArgumentException("uint16 out of range");
@@ -249,10 +288,23 @@ public final class StaticFont {
 		return (short) i;
 	}
 
+	/**
+	 * Format an axis value for a font name, using {@code p} for the decimal point so a value
+	 * such as 87.5 becomes {@code 87p5}.
+	 * @param value axis setting
+	 * @return a label without trailing fractional zeros
+	 */
 	private static String decimal(double value) {
 		return java.math.BigDecimal.valueOf(value).stripTrailingZeros().toPlainString().replace(".", "p");
 	}
 
+	/**
+	 * Give the exported font its own names and matching style flags so applications can
+	 * distinguish it from other faces in the family.
+	 * @param face selected face
+	 * @param tables output tables to update
+	 * @return the PostScript name used inside the font
+	 */
 	private static String writeStyle(VariableFace face, Map<String, byte[]> tables) {
 		double weight = face.weight();
 		boolean italic = face.italic();
@@ -270,6 +322,14 @@ public final class StaticFont {
 		return ps;
 	}
 
+	/**
+	 * Use familiar names for regular and bold faces and include explicit axis settings to
+	 * distinguish other styles.
+	 * @param axes requested settings by axis tag
+	 * @param weight effective weight
+	 * @param italic whether the face is italic
+	 * @return style label for the name table
+	 */
 	private static String styleName(Map<String, Double> axes, double weight, boolean italic) {
 		StringBuilder style = new StringBuilder();
 		if (weight == 400) {
@@ -292,6 +352,13 @@ public final class StaticFont {
 		return style.toString();
 	}
 
+	/**
+	 * Keep the style flags consistent across the {@code OS/2} and {@code head} tables.
+	 * @param tables output tables to edit
+	 * @param weight rounded weight, with 700 and above marked bold
+	 * @param italic whether to set the italic flags
+	 * @param width width percentage, or null to keep the original width class
+	 */
 	private static void writeStyleFlags(Map<String, byte[]> tables, int weight, boolean italic, @Nullable Double width) {
 		boolean bold = weight >= 700;
 		ByteBuffer os = ByteBuffer.wrap(tables.get("OS/2"));
@@ -304,6 +371,11 @@ public final class StaticFont {
 		ByteBuffer.wrap(tables.get("head")).putShort(44, (short) ((bold ? 1 : 0) | (italic ? 2 : 0)));
 	}
 
+	/**
+	 * Match a width percentage to the closest standard category, where 100 percent is normal.
+	 * @param width width relative to normal, in percent
+	 * @return a width class from 1 to 9
+	 */
 	private static short widthClass(double width) {
 		double[] standard = { 50, 62.5, 75, 87.5, 100, 112.5, 125, 150, 200 };
 		int best = 0;
@@ -315,6 +387,12 @@ public final class StaticFont {
 		return unsigned(1L + best);
 	}
 
+	/**
+	 * Keep credits, licensing details and labels referenced by other tables when replacing the
+	 * family and style names.
+	 * @param face source of the original name records
+	 * @return preserved text indexed by name identifier
+	 */
 	private static Map<Integer, String> retainedNames(VariableFace face) {
 		TreeMap<Integer, String> names = new TreeMap<>();
 		// Preserve labels used by CPAL palettes, GSUB stylistic sets and named parameters.
@@ -337,6 +415,11 @@ public final class StaticFont {
 		return names;
 	}
 
+	/**
+	 * Encode the selected names as Windows Unicode records followed by their text.
+	 * @param names name identifiers and labels in record order
+	 * @return the complete {@code name} table
+	 */
 	private static byte[] nameTable(Map<Integer, String> names) {
 		int base = 6 + 12 * names.size();
 		int length = names.values().stream().mapToInt((text) -> 2 * text.length()).sum();
@@ -353,6 +436,12 @@ public final class StaticFont {
 		return name.array();
 	}
 
+	/**
+	 * Add four-byte words as the font reader will, treating any missing bytes in the last word
+	 * as zeros.
+	 * @param data table or file contents
+	 * @return the low 32 bits of the sum
+	 */
 	private static int checksum(byte[] data) {
 		int total = 0;
 		for (int i = 0; i < data.length; i++) {
@@ -361,6 +450,12 @@ public final class StaticFont {
 		return total;
 	}
 
+	/**
+	 * Assemble the final font with a directory that tells readers where to find each table. Pad
+	 * tables to four-byte boundaries and set the whole-file checksum last.
+	 * @param tables finished tables in directory order
+	 * @return the complete uncompressed font
+	 */
 	private static byte[] sfnt(Map<String, byte[]> tables) {
 		int n = tables.size();
 		int offset = 12 + 16 * n;
@@ -426,8 +521,13 @@ public final class StaticFont {
 		/** OpenType with static CFF1 outlines. */
 		OPEN_TYPE_CFF("otf");
 
+		/** File name suffix without the leading dot. */
 		private final String fileExtension;
 
+		/**
+		 * Associate an outline format with its usual file extension.
+		 * @param fileExtension suffix used when saving the font
+		 */
 		OutputFormat(String fileExtension) {
 			this.fileExtension = fileExtension;
 		}

@@ -36,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class ConvertTests {
 
+	/** Upright variable font used as input to the command-line converter. */
 	private static final Path SOURCE = Path.of("src/test/resources/fixtures/figtree/Figtree-Variable.woff2");
 
 

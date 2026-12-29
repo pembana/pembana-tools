@@ -28,35 +28,63 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * OpenType mark placement uses the difference between two anchors. Rounding the two
- * coordinates independently can shift the result by one unit. A class with several
- * fractional offsets is split so it can store the exact rounded attachment distance.
+ * Place marks such as accents on letters. Each shape has an attachment point called
+ * an anchor. The distance between the two anchors tells the renderer how far to move
+ * the accent.
+ * <p>For example, anchors at 20.3 and 50.7 are 30.4 units apart, which rounds to 30.
+ * Rounding the anchors first would give 51 minus 20, moving the accent by 31 units.
+ * Split groups of marks as needed to preserve the rounded distance for each pair.
  *
  * @author Gunnar Hillert
  * @since 1.0
  */
 final class StaticMarks {
 
+	/** Unchanged copy of the positioning table so rounding one anchor cannot affect another. */
 	private final ByteBuffer original;
 
+	/** Changes to anchor coordinates at the selected settings. */
 	private final VariationStore store;
 
+	/** Replacement positioning rules waiting to be appended to the output. */
 	private final List<Lookup> lookups = new ArrayList<>();
 
 
+	/**
+	 * Save the unrounded attachment data before other layout changes edit the same table.
+	 * @param source original glyph positioning table
+	 * @param store adjustments for this face
+	 */
 	StaticMarks(ByteBuffer source, VariationStore store) {
 		this.original = ByteBuffer.wrap(source.array().clone());
 		this.store = store;
 	}
 
+	/**
+	 * Read an unsigned two-byte value from the original table.
+	 * @param at byte position
+	 * @return a number from 0 to 65535
+	 */
 	private int u(int at) {
 		return Short.toUnsignedInt(this.original.getShort(at));
 	}
 
+	/**
+	 * Follow an offset in the original table.
+	 * @param base position from which the offset is measured
+	 * @param at absolute position containing the offset
+	 * @return absolute position of the target
+	 */
 	private int target(int base, int at) {
 		return base + u(at);
 	}
 
+	/**
+	 * Keep fractional positions until the distance between the anchors is known.
+	 * @param anchor start of the anchor record
+	 * @param coord byte offset of the horizontal or vertical coordinate
+	 * @return the adjusted coordinate, including any fractional part
+	 */
 	private double value(int anchor, int coord) {
 		int value = this.original.getShort(anchor + coord);
 		if (u(anchor) != 3 || u(anchor + coord + 4) == 0) {
@@ -69,6 +97,12 @@ final class StaticMarks {
 		return value + this.store.delta(u(delta), u(delta + 2));
 	}
 
+	/**
+	 * Read where a mark attaches and retain any link to a specific point on the outline.
+	 * @param base origin for the anchor offset
+	 * @param at position containing the offset
+	 * @return the adjusted anchor, or null for a missing attachment
+	 */
 	private @Nullable Anchor read(int base, int at) {
 		if (u(at) == 0) {
 			return null;
@@ -80,6 +114,11 @@ final class StaticMarks {
 		return new Anchor(value(p, 2), value(p, 4), ((u(p) == 2) ? u(p + 6) : -1));
 	}
 
+	/**
+	 * Check that a reference fits in two bytes and leaves zero available for missing entries.
+	 * @param n relative byte position
+	 * @return the unsigned offset stored in a Java short
+	 */
 	private static short offset(int n) {
 		if (n <= 0 || n > 65535) {
 			throw new IllegalArgumentException("Mark table exceeds 16-bit offset");
@@ -87,7 +126,14 @@ final class StaticMarks {
 		return (short) n;
 	}
 
-	// Offsets are local to the MarkArray, BaseArray, Mark2Array or LigatureAttach.
+	/**
+	 * Write attachment records and store identical anchors only once. Each offset is relative
+	 * to the start of its own mark, base or ligature component array.
+	 * @param count number of rows
+	 * @param records attachments in row order
+	 * @param marks whether to include a class number with each mark
+	 * @return the records and their shared anchors
+	 */
 	private static byte[] array(int count, List<Mark> records, boolean marks) {
 		int data = Math.addExact(2, Math.multiplyExact(records.size(), marks ? 4 : 2));
 		if (data > 65535) {
@@ -124,6 +170,15 @@ final class StaticMarks {
 		return Arrays.copyOf(buffer.array(), pos);
 	}
 
+	/**
+	 * Rebuild the attachment points on the receiving glyphs. Each column uses a representative
+	 * mark to preserve the rounded distance between the two shapes.
+	 * @param at start of the original array
+	 * @param kinds original number of mark classes
+	 * @param columns mapping from mark groups to new columns
+	 * @param own representative mark for each column
+	 * @return the rebuilt attachment array
+	 */
 	private byte[] base(int at, int kinds, Map<Column, Integer> columns, List<Anchor> own) {
 		int count = u(at);
 		if ((long) count * columns.size() > 32766) {
@@ -140,6 +195,15 @@ final class StaticMarks {
 		return array(count, data, false);
 	}
 
+	/**
+	 * Rebuild the attachment points for each component of a ligature so an accent can still
+	 * attach to the intended letter.
+	 * @param at start of the ligature array
+	 * @param kinds original number of mark classes
+	 * @param columns new columns for groups of marks
+	 * @param own representative mark for each column
+	 * @return the rebuilt list of ligatures and their component anchors
+	 */
 	private byte[] ligatures(int at, int kinds, Map<Column, Integer> columns, List<Anchor> own) {
 		int n = u(at);
 		ByteBuffer offsets = ByteBuffer.allocate(2 + 2 * n);
@@ -184,6 +248,11 @@ final class StaticMarks {
 		return ids.stream().mapToInt(Integer::intValue).toArray();
 	}
 
+	/**
+	 * Write the glyphs covered by a rule as an explicit list in record order.
+	 * @param ids glyph indices to include
+	 * @return encoded coverage table
+	 */
 	private static byte[] coverageBytes(List<Integer> ids) {
 		ByteBuffer bytes = ByteBuffer.allocate(4 + 2 * ids.size());
 		bytes.putShort((short) 1).putShort(StaticFont.unsigned(ids.size()));
@@ -193,8 +262,13 @@ final class StaticMarks {
 		return bytes.array();
 	}
 
-	// Large matrices can exceed 16-bit offsets when splitting mark classes. Emit one or more
-	// small mark subtables, with disjoint mark coverages, inside a single extension lookup.
+	/**
+	 * Set aside rules with fractional mark positions for rebuilding. Split large groups into
+	 * smaller tables with disjoint mark lists so two-byte offsets can reach their targets.
+	 * @param reference position of the rule's pointer in the lookup list
+	 * @param lookup start of the original positioning rule
+	 * @return whether this helper will supply a replacement
+	 */
 	boolean collect(int reference, int lookup) {
 		int lookupType = u(lookup);
 		if (lookupType != 9 && (lookupType < 4 || lookupType > 6)) {
@@ -233,7 +307,12 @@ final class StaticMarks {
 		return true;
 	}
 
-	// Validate every anchor even after finding a fractional coordinate.
+	/**
+	 * Check every mark anchor, even after finding one that needs rounding, so a later missing
+	 * anchor still raises an error.
+	 * @param marks start of the mark array
+	 * @return whether any adjusted coordinate has a fractional part
+	 */
 	private boolean hasFractionalMarks(int marks) {
 		boolean fractional = false;
 		for (int i = 0; i < u(marks); i++) {
@@ -249,6 +328,14 @@ final class StaticMarks {
 		return fractional;
 	}
 
+	/**
+	 * Estimate how many mark groups fit in one table given the number of rows and the space
+	 * each anchor may need.
+	 * @param type type of attachment
+	 * @param base start of the receiving glyph array
+	 * @param count number of covered receiving glyphs
+	 * @return maximum columns to include in one batch
+	 */
 	private int columnLimit(int type, int base, int count) {
 		int rows = u(base);
 		if (count != rows) {
@@ -263,6 +350,13 @@ final class StaticMarks {
 		return Math.max(1, 60000 / (10 * Math.max(rows, 1)));
 	}
 
+	/**
+	 * Group marks by class and by the fraction lost to rounding. Build a separate table for
+	 * each batch that fits within the offset limits.
+	 * @param parts destination for the rebuilt tables
+	 * @param type type of attachment
+	 * @param s start of the original subtable
+	 */
 	private void append(List<byte[]> parts, int type, int s) {
 		int classes = u(s + 6);
 		int m = target(s, s + 8);
@@ -319,6 +413,12 @@ final class StaticMarks {
 		}
 	}
 
+	/**
+	 * Append the rebuilt rules and redirect the original references. Extension records let the
+	 * new data sit farther away than a two-byte offset allows.
+	 * @param out positioning table after the other layout adjustments
+	 * @return the finished table, unchanged when no marks needed rebuilding
+	 */
 	byte[] finish(ByteBuffer out) {
 		if (this.lookups.isEmpty()) {
 			return out.array();
@@ -357,20 +457,39 @@ final class StaticMarks {
 
 
 	/**
-	 * Collect the subtables of a positioning lookup.
+	 * Keep a replacement rule together with the information needed to reconnect it.
+	 * @param reference position of the original pointer in the lookup list
+	 * @param flags original options controlling which glyphs the rule applies to
+	 * @param filtering index of the allowed mark set, or -1 when no filter applies
+	 * @param type kind of attachment, such as a mark attached to a base letter
+	 * @param parts rebuilt subtables, each covering a separate group of marks
 	 */
 	private record Lookup(int reference, int flags, int filtering, int type, List<byte[]> parts) {
 	}
 
 
 	/**
-	 * Store a variable attachment position before rounding.
+	 * Store an attachment point before rounding.
+	 * @param x horizontal position in font units
+	 * @param y vertical position in font units
+	 * @param point linked outline point, or -1 when only coordinates are used
 	 */
 	private record Anchor(double x, double y, int point) {
+
+		/**
+		 * Round the anchor while preserving any link to an outline point.
+		 * @return the attachment point in whole font units
+		 */
 		Fixed fixed() {
 			return new Fixed(VariationUtils.round(this.x), VariationUtils.round(this.y), this.point);
 		}
 
+		/**
+		 * Round the distance from the mark before adding back its rounded position. This keeps
+		 * the mark from shifting by a unit when both anchors have fractional coordinates.
+		 * @param mark mark that will attach here
+		 * @return the receiving anchor in whole font units
+		 */
 		Fixed relativeTo(Anchor mark) {
 			return new Fixed(VariationUtils.round(this.x - mark.x) + VariationUtils.round(mark.x),
 					VariationUtils.round(this.y - mark.y) + VariationUtils.round(mark.y), this.point);
@@ -379,14 +498,20 @@ final class StaticMarks {
 
 
 	/**
-	 * Identify the attachment class and residual adjustments.
+	 * Group marks that can share the same adjustment to the receiving anchor.
+	 * @param kind original mark class
+	 * @param dx horizontal difference between the exact and rounded mark positions
+	 * @param dy vertical difference between the exact and rounded mark positions
 	 */
 	private record Column(int kind, double dx, double dy) {
 	}
 
 
 	/**
-	 * Store an integer attachment position.
+	 * Store an attachment point ready to write to the static font.
+	 * @param x horizontal position in whole font units
+	 * @param y vertical position in whole font units
+	 * @param point linked outline point, or -1 when only coordinates are used
 	 */
 	private record Fixed(int x, int y, int point) {
 	}
@@ -394,6 +519,8 @@ final class StaticMarks {
 
 	/**
 	 * Pair a mark class with a resolved anchor.
+	 * @param column new class number after grouping the marks
+	 * @param anchor attachment point, or null when this class has no matching point
 	 */
 	private record Mark(int column, @Nullable Fixed anchor) {
 	}

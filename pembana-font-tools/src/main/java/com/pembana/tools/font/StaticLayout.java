@@ -20,40 +20,77 @@ import java.nio.ByteBuffer;
 import java.util.Map;
 
 /**
- * Freeze positioning adjustments and conditional features in OpenType layout tables.
+ * Keep the layout rules that apply at the chosen settings. These rules tell a text
+ * renderer which glyphs to use and where to put them, for example how closely to
+ * space the letters in {@code AV} or where to place an accent.
  *
  * @author Gunnar Hillert
  * @since 1.0
  */
 final class StaticLayout {
 
+	/** Editable table containing the positions or attachment points being resolved. */
 	private final ByteBuffer pos;
 
+	/** Adjustments for the chosen weight, width and other axis settings. */
 	private final VariationStore store;
 
+	/**
+	 * Helper for keeping accents aligned when attachment positions fall between whole units.
+	 */
 	private final StaticMarks marks;
 
 
+	/**
+	 * Set up the adjustments for one layout table, keeping a copy of the original positions for
+	 * mark placement.
+	 * @param store changes at the selected axis values
+	 * @param pos table to update
+	 */
 	private StaticLayout(VariationStore store, ByteBuffer pos) {
 		this.store = store;
 		this.marks = new StaticMarks(pos, store);
 		this.pos = pos;
 	}
 
+	/**
+	 * Read an unsigned two-byte value without changing the buffer's position.
+	 * @param buffer source table
+	 * @param at byte position of the value
+	 * @return a number from 0 to 65535
+	 */
 	private static int word(ByteBuffer buffer, int at) {
 		return Short.toUnsignedInt(buffer.getShort(at));
 	}
 
+	/**
+	 * Follow a two-byte offset measured from the start of a record.
+	 * @param buffer source table
+	 * @param base start of the record
+	 * @param at position of the offset within that record
+	 * @return absolute position of the referenced data
+	 */
 	private static int ref(ByteBuffer buffer, int base, int at) {
 		return base + word(buffer, base + at);
 	}
 
+	/**
+	 * Stop conversion when a layout feature cannot be preserved.
+	 * @param supported whether the feature can be handled
+	 * @param feature description to include in the error message
+	 */
 	private static void require(boolean supported, String feature) {
 		if (!supported) {
 			throw new IllegalArgumentException("Unsupported " + feature);
 		}
 	}
 
+	/**
+	 * Select the glyph substitutions and positioning rules for this face. Replace variable
+	 * distances with fixed values for spacing, baselines and cursor positions.
+	 * @param values normalized axis settings
+	 * @param tables font tables to update in place
+	 */
 	static void freeze(double[] values, Map<String, byte[]> tables) {
 		int[] coords = java.util.Arrays.stream(values).mapToInt((v) -> VariationUtils.round(v * 16384)).toArray();
 		tables.computeIfPresent("GSUB", (tag, data) -> selectFeatures(ByteBuffer.wrap(data), coords));
@@ -82,7 +119,11 @@ final class StaticLayout {
 		defs.putInt(14, 0).putShort(2, (short) 2);
 	}
 
-	// In GDEF, a format 3 caret coordinate may carry a VariationIndex.
+	/**
+	 * Fix the cursor positions inside a combined glyph, such as an fi ligature. A format 3
+	 * caret can reference a variable distance in {@code GDEF}.
+	 * @param list start of the ligature caret list
+	 */
 	private void freezeCarets(int list) {
 		for (int i = 0; i < word(this.pos, list + 2); i++) {
 			int ligature = ref(this.pos, list, 4 + 2 * i);
@@ -92,6 +133,12 @@ final class StaticLayout {
 		}
 	}
 
+	/**
+	 * Resolve the reference lines used to align different writing systems in horizontal and
+	 * vertical text.
+	 * @param table editable baseline table
+	 * @param values normalized axis settings
+	 */
 	private static void freezeBaselines(byte[] table, double[] values) {
 		ByteBuffer buffer = ByteBuffer.wrap(table);
 		if (buffer.getInt(0) == 0x10000) {
@@ -115,6 +162,10 @@ final class StaticLayout {
 		buffer.putInt(8, 0).putShort(2, (short) 0);
 	}
 
+	/**
+	 * Resolve the baselines and language-specific limits for one writing system.
+	 * @param script start of the script record
+	 */
 	private void freezeScript(int script) {
 		if (word(this.pos, script) != 0) {
 			int data = ref(this.pos, script, 0);
@@ -130,6 +181,11 @@ final class StaticLayout {
 		}
 	}
 
+	/**
+	 * Follow an optional pointer to a baseline coordinate and leave missing entries alone.
+	 * @param base record from which the pointer is measured
+	 * @param field position of the pointer within the record
+	 */
 	private void coordinate(int base, int field) {
 		int offset = word(this.pos, base + field);
 		if (offset != 0) {
@@ -137,6 +193,10 @@ final class StaticLayout {
 		}
 	}
 
+	/**
+	 * Replace a variable baseline or cursor coordinate with its fixed position.
+	 * @param at start of the coordinate record
+	 */
 	private void coordinate(int at) {
 		if (word(this.pos, at) == 3) {
 			apply(at, at + 2, at + 4);
@@ -144,6 +204,10 @@ final class StaticLayout {
 		}
 	}
 
+	/**
+	 * Resolve the position limits for a script or language and any feature overrides.
+	 * @param at start of the minimum and maximum record
+	 */
 	private void minMax(int at) {
 		coordinate(at, 0);
 		coordinate(at, 2);
@@ -153,6 +217,13 @@ final class StaticLayout {
 		}
 	}
 
+	/**
+	 * Choose the first set of alternative layout rules whose conditions match the selected
+	 * face, then remove the link to the alternatives.
+	 * @param buffer substitution or positioning table
+	 * @param coords axis coordinates scaled by 16384
+	 * @return the layout table with its selection fixed
+	 */
 	private static byte[] selectFeatures(ByteBuffer buffer, int[] coords) {
 		if (buffer.getInt(0) == 0x10000) {
 			return buffer.array();
@@ -176,6 +247,14 @@ final class StaticLayout {
 		return buffer.array();
 	}
 
+	/**
+	 * Point each affected feature at its chosen replacement. Copy a replacement to the end if
+	 * the feature list cannot point backward to it.
+	 * @param buffer current layout table
+	 * @param list start of the feature list
+	 * @param changes start of the replacement records
+	 * @return the updated buffer, expanded if a feature had to move
+	 */
 	private static ByteBuffer substituteFeatures(ByteBuffer buffer, int list, int changes) {
 		for (int i = 0; i < word(buffer, changes + 4); i++) {
 			int p = changes + 6 + 6 * i;
@@ -198,6 +277,13 @@ final class StaticLayout {
 		return buffer;
 	}
 
+	/**
+	 * Check every required axis range, treating both endpoints as valid settings.
+	 * @param buffer source layout table
+	 * @param conditions start of the list of conditions
+	 * @param coords axis coordinates scaled by 16384
+	 * @return whether all conditions match
+	 */
 	private static boolean applies(ByteBuffer buffer, int conditions, int[] coords) {
 		for (int i = 0; i < word(buffer, conditions); i++) {
 			int c = conditions + buffer.getInt(conditions + 2 + 4 * i);
@@ -210,11 +296,22 @@ final class StaticLayout {
 		return true;
 	}
 
+	/**
+	 * Read a reference to a variable distance and calculate its change for this face.
+	 * @param index position of the variation index
+	 * @return rounded change in font units
+	 */
 	private int adjustment(int index) {
 		require(word(this.pos, index + 4) == 0x8000, "device table in variable layout");
 		return VariationUtils.round(this.store.delta(word(this.pos, index), word(this.pos, index + 2)));
 	}
 
+	/**
+	 * Apply the adjustment once, then clear the reference to it.
+	 * @param base position from which the offset is measured
+	 * @param value position of the original measurement
+	 * @param device position of the optional adjustment offset
+	 */
 	private void apply(int base, int value, int device) {
 		int offset = word(this.pos, device);
 		if (offset == 0) {
@@ -225,6 +322,13 @@ final class StaticLayout {
 		this.pos.putShort(value, (short) adjusted).putShort(device, (short) 0);
 	}
 
+	/**
+	 * Resolve all the shifts and spacing changes in one positioning record.
+	 * @param base origin for adjustment offsets
+	 * @param start start of the record
+	 * @param format bits indicating which measurements and offsets are present
+	 * @return position immediately after this record
+	 */
 	private int valueRecord(int base, int start, int format) {
 		require((format & ~255) == 0, "ValueFormat");
 		int flags = format & 15;
@@ -241,6 +345,11 @@ final class StaticLayout {
 		return cursor;
 	}
 
+	/**
+	 * Fix spacing between pairs of glyphs, whether the font lists individual pairs or groups
+	 * glyphs into classes.
+	 * @param s start of the pair positioning data
+	 */
 	private void pairs(int s) {
 		int f1 = word(this.pos, s + 4);
 		int f2 = word(this.pos, s + 6);
@@ -263,6 +372,11 @@ final class StaticLayout {
 		}
 	}
 
+	/**
+	 * Resolve both coordinates of an attachment point, skipping an absent anchor.
+	 * @param base origin for the anchor offset
+	 * @param ref position containing the offset
+	 */
 	private void anchor(int base, int ref) {
 		int offset = word(this.pos, ref);
 		if (offset == 0) {
@@ -276,6 +390,11 @@ final class StaticLayout {
 		}
 	}
 
+	/**
+	 * Visit the attachment points for every row and every group of marks.
+	 * @param a start of the anchor array
+	 * @param classes number of mark classes per row
+	 */
 	private void anchorArray(int a, int classes) {
 		int n = Math.multiplyExact(word(this.pos, a), classes);
 		for (int i = 0; i < n; i++) {
@@ -283,6 +402,11 @@ final class StaticLayout {
 		}
 	}
 
+	/**
+	 * Follow any extension pointer and resolve the distances used by one positioning rule.
+	 * @param type kind of positioning rule
+	 * @param s start of the rule's data
+	 */
 	private void subtable(int type, int s) {
 		if (type == 9) {
 			require(word(this.pos, s) == 1, "extension positioning");
@@ -312,6 +436,11 @@ final class StaticLayout {
 		}
 	}
 
+	/**
+	 * Resolve both ends of each attachment, even for letters sharing a glyph.
+	 * @param type whether the mark attaches to a base, ligature or another mark
+	 * @param s start of the attachment data
+	 */
 	private void markAnchors(int type, int s) {
 		int classes = word(this.pos, s + 6);
 		int markArray = ref(this.pos, s, 8);
@@ -329,6 +458,10 @@ final class StaticLayout {
 		}
 	}
 
+	/**
+	 * Process positioning rules in order, setting aside marks that need special rounding and
+	 * updating the other rules in place.
+	 */
 	private void rewriteLookups() {
 		int list = word(this.pos, 8);
 		for (int i = 0; i < word(this.pos, list); i++) {

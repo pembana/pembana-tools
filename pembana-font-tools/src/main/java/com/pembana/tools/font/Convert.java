@@ -31,9 +31,11 @@ import java.util.TreeMap;
  */
 public final class Convert {
 
+	/** Reports command usage and the location and size of the finished font. */
 	private static final System.Logger logger = System.getLogger(Convert.class.getName());
 
 
+	/** Keep the command-line entry point independent of any converter instance. */
 	private Convert() {
 	}
 
@@ -80,6 +82,13 @@ public final class Convert {
 		logger.log(System.Logger.Level.INFO, () -> "Wrote " + target + " (" + result.length + " bytes)");
 	}
 
+	/**
+	 * Read a font within the byte limit, even if it grows after the initial size check.
+	 * @param input path to the source font
+	 * @param limits limits on the input file
+	 * @return the complete file contents
+	 * @throws IOException if the file size or contents cannot be read
+	 */
 	private static byte[] readSource(Path input, FontLimits limits) throws IOException {
 		limits.checkInput(Files.size(input));
 		// Bound the read as well in case the file has grown since the size check.

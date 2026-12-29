@@ -32,13 +32,23 @@ import org.jspecify.annotations.Nullable;
  */
 final class GlyphTables {
 
+	/** Rebuilt TrueType glyph records, padded so each starts on a four-byte boundary. */
 	private final Output glyf;
 
+	/** Four-byte offsets into the rebuilt glyph data, including one final end position. */
 	private final Output loca;
 
+	/** Left edge of each shape, used to recover spacing values omitted by WOFF2. */
 	private final int[] left;
 
 
+	/**
+	 * Reassemble glyphs from the separate WOFF2 streams for points, components, bounds and
+	 * drawing instructions. Record each glyph's location as it is written.
+	 * @param table transformed glyph data
+	 * @param locaLength original length of the glyph location table
+	 * @param maxBytes combined byte budget for the two rebuilt tables
+	 */
 	GlyphTables(Bytes table, int locaLength, int maxBytes) {
 		Stream in = new Stream(table);
 		int reserved = in.u16();
@@ -84,10 +94,20 @@ final class GlyphTables {
 		this.loca.i32(this.glyf.size());
 	}
 
+	/**
+	 * Report inconsistent WOFF2 outline data.
+	 * @return an exception describing the malformed glyphs
+	 */
 	private static IllegalArgumentException broken() {
 		return new IllegalArgumentException("WOFF2 font has broken outlines");
 	}
 
+	/**
+	 * Expand a packed set of flags into one yes or no value per glyph.
+	 * @param in reader at the first flag byte
+	 * @param n number of glyphs
+	 * @return flags in glyph order
+	 */
 	private static boolean[] flags(Stream in, int n) {
 		boolean[] flags = new boolean[n];
 		int bits = 0;
@@ -101,6 +121,11 @@ final class GlyphTables {
 		return flags;
 	}
 
+	/**
+	 * Copy the four edges of a glyph's bounding box and save the left edge for spacing.
+	 * @param glyph glyph index
+	 * @param in reader at the stored bounds
+	 */
 	private void box(int glyph, Stream in) {
 		this.left[glyph] = in.i16();
 		this.glyf.u16(this.left[glyph]);
@@ -109,6 +134,13 @@ final class GlyphTables {
 		}
 	}
 
+	/**
+	 * Rebuild a glyph made from other glyphs, including its required bounds and any
+	 * instructions for drawing it on a pixel grid.
+	 * @param glyph glyph index
+	 * @param boxed whether the file supplies a bounding box
+	 * @param streams readers for the separate WOFF2 data streams
+	 */
 	private void composite(int glyph, boolean boxed, Stream[] streams) {
 		if (!boxed) {
 			throw broken();
@@ -132,6 +164,15 @@ final class GlyphTables {
 		}
 	}
 
+	/**
+	 * Rebuild a glyph drawn as a series of closed paths. Calculate its bounds from the points
+	 * when WOFF2 omits them.
+	 * @param glyph glyph index
+	 * @param contours number of closed paths
+	 * @param boxed whether the original bounds are stored
+	 * @param overlap whether paths may overlap
+	 * @param streams readers for the separate WOFF2 data streams
+	 */
 	private void simple(int glyph, int contours, boolean boxed, boolean overlap, Stream[] streams) {
 		streams[1].at(contours);
 		int[] ends = new int[contours];
@@ -168,6 +209,14 @@ final class GlyphTables {
 		writePoints(flags, dx, dy, overlap);
 	}
 
+	/**
+	 * Decode steps between points and track the outermost positions as the path is drawn.
+	 * @param streams the WOFF2 data streams
+	 * @param flags destination for flags identifying points on the path
+	 * @param dx destination for horizontal steps
+	 * @param dy destination for vertical steps
+	 * @return left, bottom, right and top edges in that order
+	 */
 	private static int[] readPoints(Stream[] streams, int[] flags, int[] dx, int[] dy) {
 		if (flags.length == 0) {
 			return new int[4];
@@ -189,6 +238,14 @@ final class GlyphTables {
 		return box;
 	}
 
+	/**
+	 * Write the flags first, followed by all horizontal steps and then all vertical steps, as
+	 * TrueType expects.
+	 * @param flags point flags to mark if paths overlap
+	 * @param dx horizontal steps
+	 * @param dy vertical steps
+	 * @param overlap whether to mark the first point for overlap
+	 */
 	private void writePoints(int[] flags, int[] dx, int[] dy, boolean overlap) {
 		if (overlap && flags.length > 0) {
 			flags[0] |= 0x40;
@@ -246,6 +303,14 @@ final class GlyphTables {
 		dy[i] = ((flag & ySign) == 0) ? -y : y;
 	}
 
+	/**
+	 * Choose how to represent a coordinate change. A zero step needs no bytes and a small step
+	 * stores its sign in the flags.
+	 * @param d change since the previous point
+	 * @param small flag for a one-byte magnitude
+	 * @param same flag for zero or a positive one-byte step
+	 * @return bits to add to the point's flags
+	 */
 	private static int kind(int d, int small, int same) {
 		if (d == 0) {
 			return same;
@@ -256,6 +321,11 @@ final class GlyphTables {
 		return (d > 0) ? small | same : small;
 	}
 
+	/**
+	 * Write the magnitude of a small step or the signed value of a large one. The flags already
+	 * describe a zero step completely.
+	 * @param d change from the previous coordinate
+	 */
 	private void write(int d) {
 		if (d > -256 && d < 256) {
 			if (d != 0) {
@@ -267,21 +337,41 @@ final class GlyphTables {
 		}
 	}
 
+	/**
+	 * Get the rebuilt shape data.
+	 * @return a copy of the {@code glyf} table
+	 */
 	byte[] glyf() {
 		return this.glyf.toByteArray();
 	}
 
+	/**
+	 * Get the positions needed to locate the rebuilt shapes.
+	 * @return a copy of the {@code loca} table with four-byte offsets
+	 */
 	byte[] loca() {
 		return this.loca.toByteArray();
 	}
 
+	/**
+	 * Check that the offset table has one entry per glyph plus the final end position.
+	 * @param length table length in bytes
+	 * @param count number of glyphs
+	 * @param format zero for short offsets or one for long offsets
+	 */
 	private static void checkLocations(int length, int count, int format) {
 		if (format > 1 || length != (count + 1) * ((format == 0) ? 2 : 4)) {
 			throw new IllegalArgumentException("Invalid WOFF2 loca length or offset format");
 		}
 	}
 
-	// An hmtx transform can omit bearings even when the original outlines are stored verbatim.
+	/**
+	 * Recover omitted left bearings from the glyphs when WOFF2 changed only the spacing table
+	 * and left the original outlines intact.
+	 * @param tables source font tables
+	 * @param count number of glyphs
+	 * @return left edge of each glyph, with zero for empty glyphs
+	 */
 	private static int[] readLeftBounds(Tables tables, int count) {
 		int format = tables.need("head").u16(50);
 		Bytes loca = tables.need("loca");

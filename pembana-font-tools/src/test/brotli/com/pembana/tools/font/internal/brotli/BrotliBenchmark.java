@@ -51,8 +51,12 @@ public class BrotliBenchmark {
 	@Param({ "Figtree-Variable", "Figtree-Italic-Variable" })
 	public String input;
 
+	/**
+	 * Compressed bytes loaded before timing begins, excluding any WOFF2 header and directory.
+	 */
 	private byte[] source;
 
+	/** Expected number of decoded bytes for the selected input. */
 	private int size;
 
 

@@ -45,12 +45,20 @@ public record FontLimits(int maxInputBytes, int maxDecodedBytes) {
 		}
 	}
 
+	/**
+	 * Reject a source file that exceeds the input budget.
+	 * @param size number of bytes in the source file
+	 */
 	void checkInput(long size) {
 		if (size > this.maxInputBytes) {
 			throw new IllegalArgumentException("Font input exceeds " + this.maxInputBytes + " bytes");
 		}
 	}
 
+	/**
+	 * Reject a font or intermediate result that exceeds the decoded size budget.
+	 * @param size number of bytes needed after decoding
+	 */
 	void checkDecoded(long size) {
 		if (size > this.maxDecodedBytes) {
 			throw new IllegalArgumentException("Decoded font exceeds " + this.maxDecodedBytes + " bytes");

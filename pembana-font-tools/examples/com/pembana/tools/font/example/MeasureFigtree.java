@@ -35,18 +35,24 @@ import com.sun.management.ThreadMXBean;
  */
 public final class MeasureFigtree {
 
+	/** Reports median conversion time and memory allocated for four faces. */
 	private static final System.Logger logger = System.getLogger(MeasureFigtree.class.getName());
 
+	/** Figtree's regular weight for the upright and italic examples. */
 	private static final Map<String, Integer> REGULAR = Map.of("wght", 400);
 
+	/** Figtree's bold weight for the upright and italic examples. */
 	private static final Map<String, Integer> BOLD = Map.of("wght", 700);
 
-	// The volatile write keeps the JIT from discarding the conversions. This
-	// single-threaded benchmark replaces the whole array on each iteration.
+	/**
+	 * Most recent batch of fonts. Replacing this volatile reference on each pass keeps the
+	 * runtime compiler from discarding the work being timed.
+	 */
 	@SuppressWarnings({ "java:S1068", "java:S3077", "java:S1450" })
 	private static volatile byte[][] results;
 
 
+	/** Run the measurement from the command line without creating a benchmark object. */
 	private MeasureFigtree() {
 	}
 
@@ -93,6 +99,13 @@ public final class MeasureFigtree {
 				"%s %.3f ms %.3f MiB allocated per four faces", args[0], times[rounds / 2], bytes[rounds / 2]));
 	}
 
+	/**
+	 * Compare fresh conversions with reusing each source for two weights.
+	 * @param sources upright and italic variable fonts in that order
+	 * @param reuse whether to decode each source just once for both weights
+	 * @return regular, bold, italic and bold italic font bytes
+	 * @throws IOException if the glyph data cannot be written
+	 */
 	private static byte[][] convert(byte[][] sources, boolean reuse) throws IOException {
 		byte[][] fonts = new byte[4][];
 		int position = 0;
