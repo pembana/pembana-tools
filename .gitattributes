@@ -1,0 +1,10 @@
+* text=auto
+mvnw text eol=lf
+mvnw.cmd text eol=crlf
+*.java text eol=lf
+*.xml text eol=lf
+*.woff2 binary
+*.otf binary
+*.ttf binary
+*.bin binary
+*.br binary

@@ -1,0 +1,373 @@
+/*
+ * Copyright 2026 Pembana Tools contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+/*
+ * Adapted from Calpano/font-engine at e4ee0022ce7b4ff0bed58d8826c2c30843e64890.
+ * Copyright (c) 2026 Max Völkel. Distributed under the MIT License.
+ * See META-INF/notices/LICENSE-font-engine and the accompanying notices.
+ */
+
+package com.pembana.tools.font;
+
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Interpolate TrueType outline and control value deltas for a set of coordinates.
+ *
+ * @author Gunnar Hillert
+ * @since 1.0
+ */
+final class Gvar {
+
+	private final Bytes table;
+
+	private final double[] at;
+
+
+	Gvar(Bytes table, double[] at) {
+		this.table = table;
+		this.at = at;
+	}
+
+	void vary(int glyph, Glyf.Points outline) {
+		if (glyph >= this.table.u16(12)) {
+			return;
+		}
+		boolean wide = (this.table.u16(14) & 1) != 0;
+		int from = wide ? this.table.u32(20 + 4 * glyph) : 2 * this.table.u16(20 + 2 * glyph);
+		int to = wide ? this.table.u32(24 + 4 * glyph) : 2 * this.table.u16(22 + 2 * glyph);
+		if (to <= from) {
+			return;
+		}
+		Bytes in = this.table.part(this.table.u32(16) + from, to - from);
+		int n = outline.x.length;
+		double[] sumX = new double[n];
+		double[] sumY = new double[n];
+		tuples(this.table, in, this.at, n, (points, dx, dy, share) -> {
+			if (dy == null) {
+				throw new IllegalArgumentException("Missing vertical deltas");
+			}
+			add(outline, points, dx, dy, share, sumX, sumY);
+		});
+		for (int i = 0; i < n; i++) {
+			outline.x[i] += sumX[i];
+			outline.y[i] += sumY[i];
+		}
+	}
+
+	/**
+	 * Compute the control value deltas without contour interpolation.
+	 * @param cvar the control value variation table
+	 * @param at normalized coordinates
+	 * @param n number of control values
+	 * @return one accumulated delta per control value
+	 */
+	static double[] controlDeltas(Bytes cvar, double[] at, int n) {
+		if (cvar.i32(0) != 0x10000) {
+			throw new IllegalArgumentException("Unsupported cvar version");
+		}
+		double[] sum = new double[n];
+		tuples(null, cvar, at, n, (points, dx, dy, share) -> {
+			for (int i = 0; i < dx.length; i++) {
+				int index = (points != null) ? points[i] : i;
+				if (index >= n) {
+					throw new IllegalArgumentException("Invalid cvar index");
+				}
+				sum[index] += share * dx[i];
+			}
+		});
+		return sum;
+	}
+
+
+	/**
+	 * Read the active variation tuples for one glyph or control value table.
+	 * @param table the glyph variation table, or null for control values
+	 * @param in the tuple data
+	 * @param at normalized coordinates
+	 * @param n number of addressable points or control values
+	 * @param tuple consumer of each active tuple
+	 */
+	private static void tuples(@Nullable Bytes table, Bytes in, double[] at, int n, Tuple tuple) {
+		boolean cvar = table == null;
+		int axes = (table != null) ? table.u16(4) : at.length;
+		int base = cvar ? 4 : 0;
+		int flags = in.u16(base);
+		int offset = in.u16(base + 2);
+		Packed data = new Packed(in, offset);
+		int[] shared = ((flags & 0x8000) == 0) ? null : data.points();
+		int tuples = flags & 0xFFF;
+		int start = data.at;
+		int header = base + 4;
+		for (int t = 0; t < tuples; t++) {
+			TupleHeader current = readHeader(table, in, at, axes, header);
+			header = current.end();
+			if (header > offset) {
+				throw new IllegalArgumentException("Overlapping tuple header and data");
+			}
+			current.apply(in.part(start, current.size()), shared, n, cvar, tuple);
+			start += current.size();
+		}
+	}
+
+	private static TupleHeader readHeader(@Nullable Bytes table, Bytes in, double[] at, int axes, int header) {
+		int size = in.u16(header);
+		int index = in.u16(header + 2);
+		header += 4;
+		Bytes peak;
+		int peakAt;
+		if ((index & 0x8000) != 0) {
+			peak = in;
+			peakAt = header;
+			header += 2 * axes;
+		}
+		else {
+			if (table == null) {
+				throw new IllegalArgumentException("Missing cvar peak");
+			}
+			peak = table;
+			peakAt = table.u32(8) + 2 * axes * (index & 0xFFF);
+		}
+		boolean between = (index & 0x4000) != 0;
+		double weight = 1;
+		for (int a = 0; a < axes && weight != 0; a++) {
+			double v = peak.f2dot14(peakAt + 2 * a);
+			double low = between ? in.f2dot14(header + 2 * a) : Math.min(v, 0);
+			double high = between ? in.f2dot14(header + 2 * axes + 2 * a) : Math.max(v, 0);
+			weight *= share((a < at.length) ? at[a] : 0, low, v, high, between);
+		}
+		if (between) {
+			header += 4 * axes;
+		}
+		return new TupleHeader(size, header, (index & 0x2000) != 0, weight);
+	}
+
+	/**
+	 * Compute the weight of a tuple along one axis.
+	 * @param v normalized coordinate
+	 * @param low lower boundary
+	 * @param peak point of maximum influence
+	 * @param high upper boundary
+	 * @param between whether the tuple specifies an intermediate region
+	 * @return the weight for this coordinate
+	 */
+	private static double share(double v, double low, double peak, double high, boolean between) {
+		if (between || peak == 0 || v == peak) {
+			return VariationUtils.share(v, low, peak, high);
+		}
+		return (v == 0 || v < low || v > high) ? 0 : v / peak;
+	}
+
+	/**
+	 * Accumulate tuple displacements and interpolate missing outline points.
+	 * @param outline original glyph points
+	 * @param points indices with explicit deltas, or null for all points
+	 * @param dx horizontal adjustments
+	 * @param dy vertical adjustments
+	 * @param share tuple weight
+	 * @param sumX accumulated horizontal displacements
+	 * @param sumY accumulated vertical displacements
+	 */
+	private static void add(Glyf.Points outline, int @Nullable [] points, double[] dx, double[] dy, double share,
+			double[] sumX, double[] sumY) {
+
+		int n = outline.x.length;
+		if (points == null) {
+
+			for (int i = 0; i < n; i++) {
+
+				sumX[i] += share * dx[i];
+				sumY[i] += share * dy[i];
+			}
+			return;
+		}
+		double[] allX = new double[n];
+		double[] allY = new double[n];
+		boolean[] given = new boolean[n];
+		for (int i = 0; i < points.length; i++) {
+
+			if (points[i] < n) {
+
+				given[points[i]] = true;
+				allX[points[i]] += dx[i];
+				allY[points[i]] += dy[i];
+			}
+		}
+		int first = 0;
+		for (int end : outline.ends) {
+
+			fill(outline.x, allX, given, first, end);
+			fill(outline.y, allY, given, first, end);
+			first = end + 1;
+		}
+		for (int i = 0; i < n; i++) {
+
+			sumX[i] += share * allX[i];
+			sumY[i] += share * allY[i];
+		}
+	}
+
+	/**
+	 * Interpolate missing deltas along one contour.
+	 * @param v original coordinates
+	 * @param d displacements to complete
+	 * @param given points with explicit changes
+	 * @param first index of the first point
+	 * @param last index of the last point
+	 */
+	private static void fill(double[] v, double[] d, boolean[] given, int first, int last) {
+		int start = first;
+		while (start <= last && !given[start]) {
+			start++;
+		}
+		if (start > last) {
+			return;
+		}
+		int size = last - first + 1;
+		int before = start;
+		for (int step = 1; step <= size; step++) {
+			int i = first + (start - first + step) % size;
+			if (!given[i]) {
+				continue;
+			}
+			int low = (v[before] <= v[i]) ? before : i;
+			int high = (low == before) ? i : before;
+			for (int k = first + (before - first + 1) % size; k != i; k = first + (k - first + 1) % size) {
+				d[k] = between(v[k], v[low], v[high], d[low], d[high]);
+			}
+			before = i;
+		}
+	}
+
+	private static double between(double v, double low, double high, double lowDelta, double highDelta) {
+		if (low == high) {
+			return (lowDelta == highDelta) ? lowDelta : 0;
+		}
+		if (v <= low) {
+			return lowDelta;
+		}
+		if (v >= high) {
+			return highDelta;
+		}
+		return lowDelta + (highDelta - lowDelta) * (v - low) / (high - low);
+	}
+
+
+	/**
+	 * Consume the weighted adjustment for a tuple.
+	 */
+	@FunctionalInterface
+	private interface Tuple {
+
+		void apply(int @Nullable [] points, double[] dx, double @Nullable [] dy, double share);
+
+	}
+
+
+	/**
+	 * Locate and weight the deltas of one tuple.
+	 * @param size length of the packed data in bytes
+	 * @param end offset immediately following this header
+	 * @param privatePoints whether the tuple provides its own point selection
+	 * @param weight contribution of this tuple at the current coordinates
+	 */
+	private record TupleHeader(int size, int end, boolean privatePoints, double weight) {
+
+		void apply(Bytes packed, int @Nullable [] shared, int n, boolean cvar, Tuple tuple) {
+			if (this.weight == 0) {
+				return;
+			}
+			Packed data = new Packed(packed, 0);
+			int[] points = this.privatePoints ? data.points() : shared;
+			int count = (points != null) ? points.length : n;
+			double[] dx = data.deltas(count);
+			tuple.apply(points, dx, cvar ? null : data.deltas(count), this.weight);
+		}
+
+	}
+
+
+	/**
+	 * Decode runs of packed numbers.
+	 */
+	private static final class Packed {
+
+		private final Bytes in;
+
+		private int at;
+
+		Packed(Bytes in, int at) {
+			this.in = in;
+			this.at = at;
+		}
+
+		/**
+		 * Read a packed point selection.
+		 * @return the selected point indices, or null for every point
+		 */
+		int @Nullable [] points() {
+			int n = this.in.u8(this.at++);
+			if (n == 0) {
+				return null;
+			}
+			if ((n & 0x80) != 0) {
+				n = (n & 0x7F) << 8 | this.in.u8(this.at++);
+			}
+			int[] points = new int[n];
+			int value = 0;
+			int i = 0;
+			while (i < n) {
+				int control = this.in.u8(this.at++);
+				for (int run = (control & 0x7F) + 1; run > 0 && i < n; run--) {
+					if ((control & 0x80) != 0) {
+						value += this.in.u16(this.at);
+						this.at += 2;
+					}
+					else {
+						value += this.in.u8(this.at++);
+					}
+					points[i++] = value;
+				}
+			}
+			return points;
+		}
+
+		double[] deltas(int n) {
+			double[] deltas = new double[n];
+			int i = 0;
+			while (i < n) {
+				int control = this.in.u8(this.at++);
+				int size = switch (control >> 6) {
+					case 0 -> 1;
+					case 1 -> 2;
+					case 2 -> 0;
+					default -> 4;
+				};
+				for (int run = (control & 0x3F) + 1; run > 0 && i < n; run--) {
+					deltas[i++] = switch (size) {
+						case 0 -> 0;
+						case 1 -> this.in.i8(this.at);
+						case 2 -> this.in.i16(this.at);
+						default -> this.in.i32(this.at);
+					};
+					this.at += size;
+				}
+			}
+			return deltas;
+		}
+
+	}
+
+}

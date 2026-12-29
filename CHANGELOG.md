@@ -1,0 +1,20 @@
+# Changelog
+
+## Unreleased
+
+### Added
+
+- Pembana Font Tools converts trusted variable WOFF2, TTF and OTF fonts to
+  static TTF or OTF faces. The Java API and command line require Java 21 or later.
+- A prepared font can be reused across threads to generate multiple styles.
+- The Brotli decoder runs against 97 offline reference cases. CI also compares
+  generated streams with Google's Java decoder.
+
+### Fixed
+
+- WOFF2 fonts with transformed horizontal metrics now load when glyph outlines
+  and offsets are stored in their original form.
+- The WOFF2 reader rejects unsupported transform versions, inconsistent glyph
+  offset tables and malformed transformed horizontal metrics.
+- Brotli decoding rejects redundant length encodings and trailing bytes inside
+  the declared compressed stream. Bytes outside that range remain unaffected.

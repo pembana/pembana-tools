@@ -1,0 +1,77 @@
+/*
+ * Copyright 2026 Pembana Tools contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.pembana.tools.font;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Check the public conversion API using the packaged two-layer seedling font.
+ *
+ * @author Gunnar Hillert
+ * @since 1.0
+ */
+class StaticFontTests {
+
+	private static final Path SEEDLING = Path.of("src/test/resources/fixtures/seedling.woff2");
+
+	/** Discover available coordinates before requesting a face. */
+	@Test
+	void reportsAxesAndFileExtension() throws Exception {
+		StaticFont font = StaticFont.prepare(Files.readAllBytes(SEEDLING));
+		Map<String, Axis> axes = font.getAxes();
+		assertThat(axes).containsOnlyKeys("wght").containsEntry("wght", new Axis("wght", 400, 400, 700));
+		assertThatThrownBy(axes::clear).isInstanceOf(UnsupportedOperationException.class);
+		assertThat(font.getOutputFormat()).isEqualTo(StaticFont.OutputFormat.TRUE_TYPE);
+		assertThat(font.getOutputFormat().getFileExtension()).isEqualTo("ttf");
+		assertThat(StaticFont.OutputFormat.OPEN_TYPE_CFF.getFileExtension()).isEqualTo("otf");
+	}
+
+	/** Validate names and coordinate limits on both entry points. */
+	@Test
+	void rejectsUnsupportedCoordinates() throws Exception {
+		byte[] source = Files.readAllBytes(SEEDLING);
+		StaticFont font = StaticFont.prepare(source);
+		assertThatIllegalArgumentException().isThrownBy(() -> font.instantiate(Map.of("wdth", 100)))
+			.withMessageContaining("wdth");
+		assertThatIllegalArgumentException().isThrownBy(() -> StaticFont.instantiate(source, Map.of("wght", 701)))
+			.withMessageContaining("wght");
+		assertThatIllegalArgumentException().isThrownBy(() -> new Axis("tag", 0, 0, 1));
+		assertThatIllegalArgumentException().isThrownBy(() -> new Axis("wght", 1, 0, 2));
+	}
+
+	/** Test invalid calls from consumers that do not run static null analysis. */
+	@Test
+	@SuppressWarnings("NullAway")
+	void explainsNullArguments() throws Exception {
+		StaticFont font = StaticFont.prepare(Files.readAllBytes(SEEDLING));
+		assertThatIllegalArgumentException().isThrownBy(() -> StaticFont.prepare(null))
+			.withMessage("Source must not be null");
+		assertThatIllegalArgumentException().isThrownBy(() -> font.instantiate(null))
+			.withMessage("Axes must not be null");
+		assertThatIllegalArgumentException().isThrownBy(() -> font.instantiate(Map.of(), null))
+			.withMessage("Advances must not be null");
+	}
+
+}

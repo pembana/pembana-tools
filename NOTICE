@@ -1,0 +1,17 @@
+Pembana™ Tools
+Created by Gunnar Hillert
+Copyright 2026 Pembana Tools contributors
+
+New contributions use the Apache License, Version 2.0. See LICENSE.
+
+Pembana Font Tools contains adaptations of Calpano/font-engine.
+https://github.com/Calpano/font-engine/tree/e4ee0022ce7b4ff0bed58d8826c2c30843e64890
+Copyright (c) 2026 Max Völkel
+
+The adapted material retains its MIT license. The original copyright and
+permission notice is in META-INF/notices/LICENSE-font-engine. The accompanying
+CREDITS.txt describes the upstream repository. The third-party notices it
+references are included alongside it in META-INF/notices.
+
+The test fonts and their accompanying license files are in the test fixture
+directory. These resources are excluded from the library artifacts.

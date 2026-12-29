@@ -1,0 +1,180 @@
+/*
+ * Copyright 2026 Pembana Tools contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+/*
+ * Adapted from Calpano/font-engine at e4ee0022ce7b4ff0bed58d8826c2c30843e64890.
+ * Copyright (c) 2026 Max Völkel. Distributed under the MIT License.
+ * See META-INF/notices/LICENSE-font-engine and the accompanying notices.
+ */
+
+package com.pembana.tools.font;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import org.jspecify.annotations.Nullable;
+
+/**
+ * Where in the space of a variable font we are, from the tables {@code fvar} and
+ * {@code avar}.
+ *
+ * @author Gunnar Hillert
+ * @since 1.0
+ */
+abstract class VariationUtils {
+
+	/** One for all fonts that do not vary, or are at their default. */
+	static final double[] NONE = {};
+
+
+	private VariationUtils() {
+	}
+
+	static List<Axis> axes(Bytes fvar) {
+		List<Axis> axes = new ArrayList<>();
+		int start = fvar.u16(4);
+		int n = fvar.u16(8);
+		int size = fvar.u16(10);
+		for (int i = 0; i < n; i++) {
+			int at = start + i * size;
+			axes.add(new Axis(fvar.tag(at), fvar.fixed(at + 4), fvar.fixed(at + 8), fvar.fixed(at + 12)));
+		}
+		return axes;
+	}
+
+	/**
+	 * Normalize design coordinates and apply the optional axis mapping.
+	 * @param axes design axes in font order
+	 * @param avar the axis mapping table, if present
+	 * @param values requested coordinates by axis tag
+	 * @return the normalized coordinates in steps of 1/16384, or {@link #NONE} at the default
+	 */
+	static double[] normalized(List<Axis> axes, @Nullable Bytes avar, Map<String, Double> values) {
+		double[] result = new double[axes.size()];
+		for (int i = 0; i < result.length; i++) {
+			Axis axis = axes.get(i);
+			result[i] = normalizeAxis(axis, values.get(axis.tag()));
+		}
+		if (avar != null) {
+			mapAxes(avar, result);
+		}
+		boolean varies = false;
+		for (int i = 0; i < result.length; i++) {
+			result[i] = steps(result[i], 16384);
+			varies |= result[i] != 0;
+		}
+		return varies ? result : NONE;
+	}
+
+	private static double normalizeAxis(Axis axis, @Nullable Double value) {
+		double v = (value != null) ? Math.clamp(value, axis.min(), axis.max()) : axis.defaultValue();
+		v -= axis.defaultValue();
+		double range = (v < 0) ? axis.defaultValue() - axis.min() : axis.max() - axis.defaultValue();
+		return (range == 0) ? 0 : steps(v / range, 65536);
+	}
+
+	private static void mapAxes(Bytes avar, double[] result) {
+		int version = avar.u16(0);
+		if (version != 1 && version != 2) {
+			throw new IllegalArgumentException(
+					"font has a table 'avar' of version " + version + ", which is not supported");
+		}
+		int at = 8;
+		int n = Math.min(result.length, avar.u16(6));
+		for (int i = 0; i < n; i++) {
+			int pairs = avar.u16(at);
+			result[i] = steps(mapped(avar, at + 2, pairs, result[i]), 65536);
+			at += 2 + 4 * pairs;
+		}
+		if (version == 2) {
+			for (int i = n; i < avar.u16(6); i++) {
+				at += 2 + 4 * avar.u16(at);
+			}
+			move(result, avar.ref32(at), avar.ref32(at + 4));
+		}
+	}
+
+	/**
+	 * Apply the simultaneous axis adjustments from version 2 of the avar table.
+	 * @param at normalized coordinates to update in place
+	 * @param map the optional axis index mapping
+	 * @param store the optional variation data
+	 */
+	private static void move(double[] at, @Nullable Bytes map, @Nullable Bytes store) {
+		if (store == null) {
+			return;
+		}
+		double[] from = new double[at.length];
+		for (int i = 0; i < at.length; i++) {
+			from[i] = steps(at[i], 16384);
+		}
+		VariationStore changes = new VariationStore(store, from);
+		for (int i = 0; i < at.length; i++) {
+			double moved = at[i] + steps(changes.mapped(map, i) / 16384, 65536);
+			at[i] = Math.clamp(moved, -1, 1);
+		}
+	}
+
+	private static double steps(double v, int perUnit) {
+		return Math.floor(v * perUnit + 0.5) / perUnit;
+	}
+
+	private static double mapped(Bytes avar, int at, int pairs, double v) {
+		if (pairs < 2) {
+			return v;
+		}
+		int i = 0;
+		while (i < pairs - 1 && avar.f2dot14(at + 4 * i) < v) {
+			i++;
+		}
+		double from = avar.f2dot14(at + 4 * i);
+		double to = avar.f2dot14(at + 4 * i + 2);
+		if (i == 0 || from == v) {
+			return v - from + to;
+		}
+		double from0 = avar.f2dot14(at + 4 * i - 4);
+		double to0 = avar.f2dot14(at + 4 * i - 2);
+		return (from == from0) ? to0 : to0 + (to - to0) * (v - from0) / (from - from0);
+	}
+
+	/**
+	 * Compute the contribution of a single axis to a variation region.
+	 * @param v normalized coordinate
+	 * @param start lower region boundary
+	 * @param peak point of maximum contribution
+	 * @param end upper region boundary
+	 * @return the contribution factor
+	 */
+	static double share(double v, double start, double peak, double end) {
+		if (peak == 0 || v == peak || start > peak || peak > end || start < 0 && end > 0) {
+			return 1;
+		}
+		if (v <= start || v >= end) {
+			return 0;
+		}
+		return (v < peak) ? (v - start) / (peak - start) : (end - v) / (end - peak);
+	}
+
+	/**
+	 * Round to the nearest integer using the HarfBuzz convention.
+	 * @param v the coordinate
+	 * @return the rounded coordinate
+	 */
+	static int round(double v) {
+		return (int) Math.floor(v + 0.5);
+	}
+
+}

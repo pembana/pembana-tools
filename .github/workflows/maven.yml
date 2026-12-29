@@ -1,0 +1,68 @@
+# @author Gunnar Hillert
+name: Maven CI
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify on Java ${{ matrix.java }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ['21', '25']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          java-version: ${{ matrix.java }}
+          distribution: temurin
+          cache: maven
+      - name: Build, test and check coverage
+        run: ./mvnw --batch-mode --no-transfer-progress clean verify
+      - name: Check the font artifacts and run the packaged CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          module=pembana-font-tools
+          set -- "$module"/target/pembana-font-tools-*.jar
+          test "$#" -eq 3
+          for archive in "$@"; do
+            for notice in LICENSE NOTICE; do
+              unzip -p "$archive" "META-INF/$notice" | cmp - "$notice"
+            done
+            for notice in "$module"/src/main/resources/META-INF/notices/*; do
+              unzip -p "$archive" "META-INF/notices/$(basename "$notice")" | cmp - "$notice"
+            done
+            case "$archive" in
+              *-sources.jar|*-javadoc.jar) continue ;;
+            esac
+            echo "FONT_JAR=$archive" >> "$GITHUB_ENV"
+            jar tf "$archive" > "$module/target/entries.txt"
+            if grep -Eq '^(fontinstance/|fixtures/)|\.(woff2|otf|ttf)$' "$module/target/entries.txt"; then
+              echo "Unexpected prototype classes or test fonts in $archive"
+              exit 1
+            fi
+            test "$(jdeps --ignore-missing-deps --print-module-deps "$archive")" = java.base
+            java --limit-modules java.base -jar "$archive" \
+              "$module/src/test/resources/fixtures/figtree/Figtree-Variable.woff2" \
+              "$module/target/Figtree-Bold.ttf" wght=700
+          done
+          test -s "$module/target/Figtree-Bold.ttf"
+      - name: Check out the Brotli reference implementation
+        uses: actions/checkout@v5
+        with:
+          repository: google/brotli
+          ref: db24a98aed38a16de78cc05ca15cdd8dc2a0d92d # v1.2.1
+          path: target/google-brotli
+          persist-credentials: false
+      - name: Compare Java Brotli decoders on generated streams
+        run: bash pembana-font-tools/src/test/brotli/compare.sh target/google-brotli "$FONT_JAR"

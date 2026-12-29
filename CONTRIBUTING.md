@@ -1,0 +1,46 @@
+# Contributing to Pembana™ Tools
+
+Run the Maven wrapper from the repository root with a current JDK 21 or 25.
+The standalone [parent POM](pom.xml) manages Java settings, Maven plugin
+versions and shared test dependencies. Each module declares its own runtime
+dependencies.
+
+```sh
+./mvnw clean verify
+./mvnw -pl pembana-font-tools -am clean verify
+```
+
+The build checks Spring Java style and JSpecify nullability in main and test
+sources. JaCoCo requires at least 80% line and instruction coverage and 75% branch
+coverage per module. Test successful conversion and rejection of malformed inputs.
+Use a full suite for coverage. The font tests include all required fixtures.
+To exercise another copy of the same Figtree files, set `-Dfigtree.dir` to their
+absolute directory.
+
+The [Brotli compatibility suite](pembana-font-tools/src/test/resources/fixtures/brotli/README.md)
+runs 97 reference cases offline. See the [Brotli decoder tools](pembana-font-tools/src/test/brotli/README.md)
+to reproduce the CI comparison with Google's Java decoder or measure decoding
+time and allocation locally.
+
+Each module writes test reports under `target/surefire-reports`, coverage under
+`target/test-results/coverage/jacoco` and the dependency tree to
+`target/dependencies.txt`. CI checks the packaged artifacts, including the CLI,
+runtime dependency boundary and license notices.
+
+Use the [header](src/checkstyle/header.txt) on new sources. Mark packages
+`@NullMarked`, declare intentional nulls with JSpecify and document public APIs
+and tests.
+
+Use `@author Gunnar Hillert` in type and package Javadoc for Gunnar Hillert’s
+work on Pembana Tools. Credit other authors by name for their contributions.
+Preserve upstream attribution when adapting code and include the origin and
+license for new test fixtures.
+
+Keep the parent POM focused on shared settings. Add libraries under their
+own Maven artifact and Java package. Keep application-specific services, PDF
+renderers and tenant rules in applications that consume these libraries.
+
+The optional `versions` and `security` profiles run the update report and
+dependency scan. The security scan uses the configured Maven NVD server or
+`NVD_API_KEY` environment variable. Keep credentials outside the checkout.
+Deployment is disabled by default.
