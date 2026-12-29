@@ -21,6 +21,8 @@
 
 package com.pembana.tools.font;
 
+import java.util.Arrays;
+
 /**
  * Big-endian WOFF2 and hint program writer.
  *
@@ -29,12 +31,45 @@ package com.pembana.tools.font;
  */
 final class Output extends java.io.ByteArrayOutputStream {
 
+	private final int limit;
+
 
 	Output() {
+		this(32, Integer.MAX_VALUE);
 	}
 
-	Output(int initialSize) {
-		super(initialSize);
+	Output(int size) {
+		this(size, size);
+	}
+
+	Output(int initialSize, int limit) {
+		super(Math.min(initialSize, limit));
+		this.limit = limit;
+	}
+
+	@Override
+	public void write(int value) {
+		if (this.count == this.buf.length) {
+			grow(1);
+		}
+		this.buf[this.count++] = (byte) value;
+	}
+
+	@Override
+	public void write(byte[] source, int offset, int length) {
+		if (length > this.buf.length - this.count) {
+			grow(length);
+		}
+		super.write(source, offset, length);
+	}
+
+	// Cap the backing array too, even when doubling would exceed the available space.
+	private void grow(int length) {
+		if (length > this.limit - this.count) {
+			throw new IllegalArgumentException("Restored table exceeds decoded font limit");
+		}
+		int capacity = (int) Math.min(this.limit, this.buf.length * 2L);
+		this.buf = Arrays.copyOf(this.buf, Math.max(capacity, this.count + length));
 	}
 
 	void u16(int value) {

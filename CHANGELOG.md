@@ -7,6 +7,9 @@
 - Pembana Font Tools converts trusted variable WOFF2, TTF and OTF fonts to
   static TTF or OTF faces. The Java API and command line require Java 21 or later.
 - A prepared font can be reused across threads to generate multiple styles.
+- Font loading now defaults to 64 MiB of input and 128 MiB of decoded data.
+  [Configure the limits](pembana-font-tools/README.md#limit-font-loading)
+  for one-shot conversion, reusable preparation or the command line.
 - The Brotli decoder runs against 97 offline reference cases. CI also compares
   generated streams with Google's Java decoder.
 

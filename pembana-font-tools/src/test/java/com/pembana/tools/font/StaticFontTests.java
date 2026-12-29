@@ -68,6 +68,8 @@ class StaticFontTests {
 		StaticFont font = StaticFont.prepare(Files.readAllBytes(SEEDLING));
 		assertThatIllegalArgumentException().isThrownBy(() -> StaticFont.prepare(null))
 			.withMessage("Source must not be null");
+		assertThatIllegalArgumentException().isThrownBy(() -> StaticFont.prepare(new byte[0], null))
+			.withMessage("Limits must not be null");
 		assertThatIllegalArgumentException().isThrownBy(() -> font.instantiate(null))
 			.withMessage("Axes must not be null");
 		assertThatIllegalArgumentException().isThrownBy(() -> font.instantiate(Map.of(), null))

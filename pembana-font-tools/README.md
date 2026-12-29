@@ -43,19 +43,61 @@ Prepare a separate italic source when the font supplies one.
   instance. Unknown tags, out-of-range values and nonfinite numbers are rejected.
 - `font.getOutputFormat().getFileExtension()` returns `ttf` or `otf`.
 - The default `StaticFont.Advances.STATIC` prefers varied TrueType phantom points.
-  Pass `StaticFont.Advances.HVAR` as the last argument to prefer the horizontal
+  Pass `StaticFont.Advances.HVAR` after the axes to prefer the horizontal
   metrics variation table. Figtree's upright Ú has an advance of 709 units in both
   static faces at weights 400 and 700. HVAR gives 707 and 704 units, respectively.
+
+## Limit font loading
+
+[FontLimits](src/main/java/com/pembana/tools/font/FontLimits.java) sets two
+inclusive limits per source. The Java API and CLI use `FontLimits.DEFAULT`
+unless you supply other limits. Both values must be positive byte counts.
+
+| Limit | Default | What counts |
+| --- | --- | --- |
+| `maxInputBytes` | 64 MiB (67,108,864 bytes) | The complete input file or byte array. |
+| `maxDecodedBytes` | 128 MiB (134,217,728 bytes) | For TTF and OTF, both the file size and the sum of table lengths. For WOFF2, each of the sizes below. |
+
+For WOFF2, the decoder checks the declared SFNT size and independently
+computes the size of the SFNT header, directory and padded original tables.
+It also limits the exact Brotli output and the sum of the restored table
+lengths. Each must fit separately. Rebuilding outlines and using four-byte
+glyph offsets can produce more data than the
+[WOFF2 header](https://www.w3.org/TR/WOFF2/#woff20Header) declares.
+The Brotli buffer also has a maximum length of `Integer.MAX_VALUE - 8` bytes.
+
+For example, to allow 2 MiB of input and 8 MiB of decoded data, import
+`com.pembana.tools.font.FontLimits` and use either entry point.
+
+```java
+FontLimits limits = new FontLimits(2 * 1024 * 1024, 8 * 1024 * 1024);
+Map<String, Integer> axes = Map.of("wght", 700);
+byte[] bold = StaticFont.instantiate(woff2, axes, StaticFont.Advances.STATIC, limits);
+
+StaticFont prepared = StaticFont.prepare(woff2, limits);
+byte[] regular = prepared.instantiate(Map.of("wght", 400));
+```
+
+Loading fails with `IllegalArgumentException` if a limit is exceeded. A prepared
+font passes these checks once. For larger trusted assets, increase the limits
+for that call. Bound reads before building the input array in your application.
+
+**Use trusted fonts.** The limits do not cap total heap, CPU time, temporary
+buffers, simultaneous conversions or the exported face size. Compressed,
+decoded and restored data can coexist in memory. Malformed fonts may still
+exhaust resources, and the converter does not sanitize embedded content.
 
 ## Command line
 
 From the module directory after a build, supply an unused output path.
-The CLI accepts `tag=value` pairs and an optional `--hvar` flag.
+The CLI accepts `tag=value` pairs, `--hvar` and optional byte limits.
+It checks the file size before reading and bounds the read itself.
 
 ```sh
 java -jar target/pembana-font-tools-1.0.0-SNAPSHOT.jar \
     src/test/resources/fixtures/figtree/Figtree-Italic-Variable.woff2 \
-    target/Figtree-BoldItalic.ttf wght=700
+    target/Figtree-BoldItalic.ttf wght=700 \
+    --max-input-bytes=2097152 --max-decoded-bytes=8388608
 ```
 
 ## Supported data and limitations
@@ -91,6 +133,40 @@ for mode in single reuse; do
         com.pembana.tools.font.example.MeasureFigtree "$mode" src/test/resources/fixtures/figtree
 done
 ```
+
+<details>
+<summary>Throughput and allocation with the default loading limits</summary>
+
+Compared with commit `24e0675` on macOS arm64 using Temurin 21.0.10 and
+25.0.3. Each pair ran in alternating order with a 256 MiB heap and two
+active processors. Rates are the reciprocals of the measured times.
+
+For `MeasureFigtree`, one batch produces four faces. Results are medians
+of four runs per JAR and mode using the command above.
+
+| JDK | Mode | Batches/s before | Batches/s after | MiB/batch before | MiB/batch after |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 21 | Single | 229.8 | 237.4 | 7.073 | 7.089 |
+| 21 | Reuse | 291.7 | 301.9 | 6.593 | 6.587 |
+| 25 | Single | 215.2 | 234.0 | 6.622 | 6.636 |
+| 25 | Reuse | 271.5 | 288.4 | 6.145 | 6.143 |
+
+For [BrotliBenchmark](src/test/brotli/README.md#measure-time-and-allocation),
+one operation decodes the table stream of one face. Results use the mean
+of two JMH runs per JAR with the script's default settings.
+
+| JDK | Figtree | Decodes/s before | Decodes/s after | KiB/decode before | KiB/decode after |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 21 | Upright | 2,911 | 2,917 | 94.23 | 94.23 |
+| 21 | Italic | 2,787 | 2,767 | 98.31 | 98.31 |
+| 25 | Upright | 2,868 | 2,819 | 93.68 | 93.68 |
+| 25 | Italic | 2,757 | 2,734 | 97.42 | 97.42 |
+
+Allocation changed by less than 0.3% in every case. Full conversion was
+faster in these runs. Decoder throughput varied by less than 2% between
+builds, comparable to the variation between repeated runs.
+
+</details>
 
 ## Author and source origins
 

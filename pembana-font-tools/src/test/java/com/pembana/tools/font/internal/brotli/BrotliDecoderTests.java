@@ -21,6 +21,8 @@ import java.util.HexFormat;
 
 import org.junit.jupiter.api.Test;
 
+import com.pembana.tools.font.FontLimits;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
@@ -185,6 +187,37 @@ class BrotliDecoderTests {
 		byte[] input = HexFormat.of().parseHex("8f0080787903");
 		assertThatIllegalArgumentException().isThrownBy(() -> BrotliDecoder.decompress(input, 0, input.length, 1));
 		assertThatIllegalArgumentException().isThrownBy(() -> BrotliDecoder.decompress(input, 0, input.length, 3));
+	}
+
+	/** Bound the input slice and decoded bytes independently of the surrounding array. */
+	@Test
+	void checksLimitsBeforeAllocatingOutput() {
+		byte[] input = HexFormat.of().parseHex("ff8f0080787903ff");
+		for (int extra : new int[] { 0, 1 }) {
+			FontLimits limits = new FontLimits(6 + extra, 2 + extra);
+			assertThat(BrotliDecoder.decompress(input, 1, 6, 2, limits)).containsExactly('x', 'y');
+		}
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> BrotliDecoder.decompress(input, 1, 6, 2, new FontLimits(5, 2)));
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> BrotliDecoder.decompress(input, 1, 6, 2, new FontLimits(6, 1)));
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> BrotliDecoder.decompress(input, 1, 6, Integer.MAX_VALUE))
+			.withMessageContaining("exceeds");
+		FontLimits largest = new FontLimits(6, Integer.MAX_VALUE);
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> BrotliDecoder.decompress(input, 1, 6, Integer.MAX_VALUE, largest))
+			.withMessageContaining("array size");
+	}
+
+	/** A small declared size cannot authorize a larger block during decoding. */
+	@Test
+	void enforcesLimitDuringDecompression() {
+		byte[] input = HexFormat.of().parseHex("5f9f86815f222c1e0b04b2fc0200");
+		FontLimits limits = new FontLimits(input.length, 16);
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> BrotliDecoder.decompress(input, 0, input.length, 16, limits))
+			.withMessageContaining("broken");
 	}
 
 	/** Skip three metadata bytes before an uncompressed block, respecting the supplied slice. */

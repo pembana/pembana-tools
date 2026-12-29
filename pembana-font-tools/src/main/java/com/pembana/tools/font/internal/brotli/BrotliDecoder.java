@@ -28,6 +28,8 @@ import java.util.Arrays;
 
 import org.jspecify.annotations.Nullable;
 
+import com.pembana.tools.font.FontLimits;
+
 /**
  * Decompress Brotli streams (RFC 7932). Prefix codes are stored and decoded as in Mark Adler's
  * puff, with changes. See {@code META-INF/notices/puff.txt}.
@@ -37,6 +39,9 @@ import org.jspecify.annotations.Nullable;
  * @hidden
  */
 public final class BrotliDecoder {
+
+	// Leave room for VM array overhead even when a caller sets the largest possible limit.
+	private static final int MAX_ARRAY_SIZE = Integer.MAX_VALUE - 8;
 
 	private static final int[] LENGTH_ORDER = { 1, 2, 3, 4, 0, 5, 17, 6, 16, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
 
@@ -107,7 +112,7 @@ public final class BrotliDecoder {
 	}
 
 	/**
-	 * Decompress a bounded Brotli stream.
+	 * Decompress a bounded Brotli stream with {@link FontLimits#DEFAULT}.
 	 * @param in the source buffer
 	 * @param from first byte of the compressed stream
 	 * @param length compressed size in bytes
@@ -116,10 +121,31 @@ public final class BrotliDecoder {
 	 * @throws IllegalArgumentException for an invalid input range, malformed stream or incorrect output size
 	 */
 	public static byte[] decompress(byte[] in, int from, int length, int expected) {
-		if (from < 0 || length < 0 || from > in.length - length || expected < 0) {
+		return decompress(in, from, length, expected, FontLimits.DEFAULT);
+	}
+
+	/**
+	 * Decode to a fixed buffer only after checking the full table size before narrowing.
+	 * Each meta-block must fit the remaining space in that buffer.
+	 * @param in the source buffer
+	 * @param from first byte of the compressed stream
+	 * @param length compressed size in bytes
+	 * @param expected total transformed table length in bytes
+	 * @param limits maximum input and decoded byte counts
+	 * @return the uncompressed bytes
+	 * @throws IllegalArgumentException for invalid ranges, exceeded limits or malformed data
+	 */
+	public static byte[] decompress(byte[] in, int from, int length, long expected, FontLimits limits) {
+		if (from < 0 || length <= 0 || from > in.length - length || expected < 0) {
 			throw new IllegalArgumentException("Invalid Brotli input range or output size");
 		}
-		BrotliDecoder decoder = new BrotliDecoder(in, from, length, expected);
+		if (length > limits.maxInputBytes() || expected > limits.maxDecodedBytes()) {
+			throw new IllegalArgumentException("Brotli stream exceeds font byte limits");
+		}
+		if (expected > MAX_ARRAY_SIZE) {
+			throw new IllegalArgumentException("Brotli output exceeds the supported array size");
+		}
+		BrotliDecoder decoder = new BrotliDecoder(in, from, length, (int) expected);
 		decoder.run();
 		return decoder.out;
 	}

@@ -133,7 +133,7 @@ class FontInputTests {
 	void preservesExplicitBearings(String encoded, String expected) throws Exception {
 		Tables tables = new Tables(Files.readAllBytes(FIXTURES.resolve("vertical-demo-gvar.ttf")));
 		tables.replace("hmtx", HexFormat.of().parseHex(encoded));
-		assertThat(GlyphTables.hmtx(tables, null)).isEqualTo(HexFormat.of().parseHex(expected));
+		assertThat(GlyphTables.hmtx(tables, null, 12)).isEqualTo(HexFormat.of().parseHex(expected));
 	}
 
 	/** Reject missing omission flags, reserved flags, truncated advances and trailing data. */
@@ -142,7 +142,7 @@ class FontInputTests {
 	void rejectsMalformedHorizontalMetrics(String encoded) throws Exception {
 		Tables tables = new Tables(Files.readAllBytes(FIXTURES.resolve("vertical-demo-gvar.ttf")));
 		tables.replace("hmtx", HexFormat.of().parseHex(encoded));
-		assertThatIllegalArgumentException().isThrownBy(() -> GlyphTables.hmtx(tables, null));
+		assertThatIllegalArgumentException().isThrownBy(() -> GlyphTables.hmtx(tables, null, 12));
 	}
 
 	/** Long offsets can refer to a completely empty outline table. Every derived bearing is then zero. */
@@ -155,7 +155,9 @@ class FontInputTests {
 		tables.replace("loca", new byte[24]);
 		tables.replace("glyf", new byte[0]);
 		tables.replace("hmtx", new byte[] { 3, 2, 88 });
-		assertThat(GlyphTables.hmtx(tables, null)).isEqualTo(HexFormat.of().parseHex("025800000000000000000000"));
+		assertThat(GlyphTables.hmtx(tables, null, 12)).isEqualTo(HexFormat.of().parseHex("025800000000000000000000"));
+		assertThatIllegalArgumentException().isThrownBy(() -> GlyphTables.hmtx(tables, null, 11))
+			.withMessageContaining("hmtx exceeds");
 	}
 
 	/** Reject a reserved field or option in the transformed glyph header before reading the streams. */
@@ -163,7 +165,7 @@ class FontInputTests {
 	@ValueSource(strings = { "0001000000050000", "0000000200050000" })
 	void rejectsReservedOutlineFlags(String header) {
 		Bytes table = new Bytes(HexFormat.of().parseHex(header));
-		assertThatIllegalArgumentException().isThrownBy(() -> new GlyphTables(table, 12))
+		assertThatIllegalArgumentException().isThrownBy(() -> new GlyphTables(table, 12, 128))
 			.withMessageContaining("outlines");
 	}
 

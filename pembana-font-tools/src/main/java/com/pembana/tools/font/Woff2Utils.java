@@ -48,39 +48,49 @@ abstract class Woff2Utils {
 		return file.length >= 4 && new Bytes(file).i32(0) == SIGNATURE;
 	}
 
-	static Tables decode(byte[] file) {
+	static Tables decode(byte[] file, FontLimits limits) {
 		Stream in = new Stream(file).skip(4);
 		int flavor = in.i32();
 		if (flavor == COLLECTION) {
 			throw new IllegalArgumentException("WOFF2 collections are unsupported");
 		}
 		Tables tables = new Tables(flavor);
-		in.skip(4);
+		if (in.size() != file.length) {
+			throw new IllegalArgumentException("Invalid WOFF2 file length");
+		}
 		int n = in.u16();
-		in.skip(6);
+		in.skip(2);
+		// totalSfntSize is advisory. Check the directory and the actual output independently.
+		limits.checkDecoded(in.size());
 		int packed = in.size();
 		in.skip(24);
+		long sfntSize = 12L + 16L * n;
+		limits.checkDecoded(sfntSize);
+		// Every entry needs at least flags and one length byte, before the compressed data.
+		if (file.length - in.at(packed) - packed < 2 * n) {
+			throw new IllegalArgumentException("Truncated WOFF2 directory");
+		}
 		String[] tags = new String[n];
 		int[] sizes = new int[n];
 		Transforms transforms = new Transforms();
-		int total = 0;
+		long total = 0;
 		for (int i = 0; i < n; i++) {
 			int flags = in.u8();
 			int known = flags & 0x3F;
 			tags[i] = (known == 0x3F) ? in.tag() : TAGS.substring(4 * known, 4 * known + 4);
-			sizes[i] = transforms.readLength(in, tags[i], flags >>> 6);
+			int original = in.base128();
+			sfntSize += (original + 3L) & ~3L;
+			limits.checkDecoded(sfntSize);
+			sizes[i] = transforms.readLength(in, tags[i], flags >>> 6, original);
 			total += sizes[i];
-			if (total < 0) {
-				throw new IllegalArgumentException("WOFF2 font is too large");
-			}
 		}
-		Bytes data = new Bytes(BrotliDecoder.decompress(file, in.at(packed), packed, total));
+		Bytes data = new Bytes(BrotliDecoder.decompress(file, in.at(packed), packed, total, limits));
 		int at = 0;
 		for (int i = 0; i < n; i++) {
 			tables.add(tags[i], data.part(at, sizes[i]));
 			at += sizes[i];
 		}
-		transforms.restore(tables);
+		transforms.restore(tables, limits.maxDecodedBytes());
 		return tables;
 	}
 
@@ -92,6 +102,8 @@ abstract class Woff2Utils {
 	 */
 	private static final class Transforms {
 
+		private int unchanged;
+
 		private boolean outlines;
 
 		private int locaLength = -1;
@@ -99,11 +111,11 @@ abstract class Woff2Utils {
 		private boolean metrics;
 
 
-		int readLength(Stream in, String tag, int version) {
-			int original = in.base128();
+		int readLength(Stream in, String tag, int version, int original) {
 			// Only glyf and loca use version 3 for the null transform.
 			boolean outline = tag.equals("glyf") || tag.equals("loca");
 			if (version == (outline ? 3 : 0)) {
+				this.unchanged += original;
 				return original;
 			}
 			if (version == 0 && tag.equals("glyf")) {
@@ -125,12 +137,15 @@ abstract class Woff2Utils {
 			return in.base128();
 		}
 
-		void restore(Tables tables) {
+		void restore(Tables tables, int maxDecodedBytes) {
+			// The original length is not a bound on rewritten glyphs or long offsets.
+			int remaining = maxDecodedBytes - this.unchanged;
 			GlyphTables glyphs = null;
 			if (this.outlines) {
-				glyphs = new GlyphTables(tables.need("glyf"), this.locaLength);
+				glyphs = new GlyphTables(tables.need("glyf"), this.locaLength, remaining);
 				tables.replace("glyf", glyphs.glyf());
 				tables.replace("loca", glyphs.loca());
+				remaining -= tables.entry("glyf").length() + tables.entry("loca").length();
 				byte[] head = tables.copy("head");
 				if (head.length < 52) {
 					throw new IllegalArgumentException("Truncated head");
@@ -141,7 +156,7 @@ abstract class Woff2Utils {
 				tables.replace("head", head);
 			}
 			if (this.metrics) {
-				tables.replace("hmtx", GlyphTables.hmtx(tables, glyphs));
+				tables.replace("hmtx", GlyphTables.hmtx(tables, glyphs, remaining));
 			}
 		}
 

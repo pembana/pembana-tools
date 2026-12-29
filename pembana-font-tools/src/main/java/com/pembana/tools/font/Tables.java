@@ -45,9 +45,25 @@ final class Tables {
 	}
 
 	Tables(byte[] source) {
+		this(source, FontLimits.DEFAULT, false);
+	}
+
+	Tables(byte[] source, FontLimits limits, boolean snapshot) {
 		this(new Bytes(source).i32(0));
+		limits.checkDecoded(source.length);
 		Bytes in = new Bytes(source);
-		for (int i = 0; i < in.u16(4); i++) {
+		int count = in.u16(4);
+		Bytes directory = in.part(12, 16 * count);
+		// Overlapping ranges can claim more table data than the whole file.
+		long total = 0;
+		for (int i = 0; i < count; i++) {
+			total += directory.u32(16 * i + 12);
+		}
+		limits.checkDecoded(total);
+		if (snapshot) {
+			in = new Bytes(source.clone());
+		}
+		for (int i = 0; i < count; i++) {
 			int at = 12 + 16 * i;
 			String tag = in.tag(at);
 			Bytes data = in.part(in.u32(at + 8), in.u32(at + 12));

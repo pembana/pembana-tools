@@ -16,6 +16,8 @@
 
 package com.pembana.tools.font;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -37,33 +39,57 @@ public final class Convert {
 
 	/**
 	 * Run the command line converter.
-	 * @param args input file, output file, and optional coordinates
+	 * @param args input file, output file, optional coordinates, advance policy and byte limits
 	 * @throws Exception if conversion or file access fails
 	 */
 	public static void main(String[] args) throws Exception {
 		if (args.length < 2) {
 			logger.log(System.Logger.Level.ERROR,
-					"java -jar pembana-font-tools-VERSION.jar input.woff2 output.ttf wght=700 [--hvar]");
+					"java -jar pembana-font-tools-VERSION.jar input.woff2 output.ttf wght=700 [--hvar] " +
+							"[--max-input-bytes=N] [--max-decoded-bytes=N]");
 			System.exit(2);
 		}
 		Path input = Path.of(args[0]);
 		TreeMap<String, Double> axes = new TreeMap<>();
 		StaticFont.Advances advances = StaticFont.Advances.STATIC;
+		int maxInput = FontLimits.DEFAULT.maxInputBytes();
+		int maxDecoded = FontLimits.DEFAULT.maxDecodedBytes();
 		for (int i = 2; i < args.length; i++) {
 			if ("--hvar".equals(args[i])) {
 				advances = StaticFont.Advances.HVAR;
 				continue;
 			}
 			String[] kv = args[i].split("=", 2);
-			if (kv.length != 2 || axes.putIfAbsent(kv[0], Double.valueOf(kv[1])) != null) {
+			if (kv.length != 2) {
 				throw new IllegalArgumentException("Expected one value per axis, e.g. wght=700");
 			}
+			if ("--max-input-bytes".equals(kv[0])) {
+				maxInput = Integer.parseInt(kv[1]);
+			}
+			else if ("--max-decoded-bytes".equals(kv[0])) {
+				maxDecoded = Integer.parseInt(kv[1]);
+			}
+			else if (axes.putIfAbsent(kv[0], Double.valueOf(kv[1])) != null) {
+				throw new IllegalArgumentException("Duplicate axis " + kv[0]);
+			}
 		}
-		byte[] source = Files.readAllBytes(input);
-		byte[] result = StaticFont.instantiate(source, axes, advances);
+		FontLimits limits = new FontLimits(maxInput, maxDecoded);
+		byte[] result = StaticFont.instantiate(readSource(input, limits), axes, advances, limits);
 		Path target = Path.of(args[1]);
 		Files.write(target, result, StandardOpenOption.CREATE_NEW);
 		logger.log(System.Logger.Level.INFO, () -> "Wrote " + target + " (" + result.length + " bytes)");
+	}
+
+	private static byte[] readSource(Path input, FontLimits limits) throws IOException {
+		limits.checkInput(Files.size(input));
+		// Bound the read as well in case the file has grown since the size check.
+		try (InputStream stream = Files.newInputStream(input)) {
+			byte[] source = stream.readNBytes(limits.maxInputBytes());
+			if (stream.read() != -1) {
+				throw new IllegalArgumentException("Font input exceeds " + limits.maxInputBytes() + " bytes");
+			}
+			return source;
+		}
 	}
 
 }

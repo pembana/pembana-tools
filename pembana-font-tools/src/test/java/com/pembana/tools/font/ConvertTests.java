@@ -55,6 +55,24 @@ class ConvertTests {
 	}
 
 	/**
+	 * Enforce both byte limits before creating the requested file.
+	 * @param directory isolated output directory
+	 */
+	@Test
+	void honorsByteLimits(@TempDir Path directory) throws Exception {
+		Path output = directory.resolve("bounded.ttf");
+		String inputLimit = "--max-input-bytes=" + Files.size(SOURCE);
+		for (String argument : new String[] { "--max-input-bytes=" + (Files.size(SOURCE) - 1),
+				"--max-decoded-bytes=1024", "--max-input-bytes=0", "--max-decoded-bytes=2147483648" }) {
+			String[] args = { SOURCE.toString(), output.toString(), argument };
+			assertThatIllegalArgumentException().isThrownBy(() -> Convert.main(args));
+			assertThat(output).doesNotExist();
+		}
+		Convert.main(new String[] { SOURCE.toString(), output.toString(), inputLimit, "--max-decoded-bytes=64639" });
+		assertThat(Files.readAllBytes(output)).isEqualTo(StaticFont.instantiate(Files.readAllBytes(SOURCE), Map.of()));
+	}
+
+	/**
 	 * Reject duplicate or incomplete coordinates before creating the output.
 	 * @param directory isolated output directory
 	 */

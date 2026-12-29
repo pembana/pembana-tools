@@ -40,8 +40,9 @@ import org.jspecify.annotations.Nullable;
  * byte[] bold = font.instantiate(Map.of("wght", 700));
  * </pre>
  *
- * <p>For a single conversion use {@link #instantiate(byte[], Map)}. Supply trusted font
- * assets only.
+ * <p>For a single conversion use {@link #instantiate(byte[], Map)}. Loading uses
+ * {@link FontLimits#DEFAULT} unless explicit limits are supplied. Use trusted
+ * fonts even when setting smaller limits.
  *
  * @author Gunnar Hillert
  * @since 1.0
@@ -54,14 +55,15 @@ public final class StaticFont {
 	private final List<Axis> axes;
 
 
-	private StaticFont(byte[] source, boolean snapshot) {
+	private StaticFont(byte[] source, FontLimits limits, boolean snapshot) {
 		requireArgument(source, "Source");
+		requireArgument(limits, "Limits").checkInput(source.length);
 		// Decoding WOFF2 already creates owned storage. Only SFNT views retain the input.
 		if (Woff2Utils.matches(source)) {
-			this.tables = Woff2Utils.decode(source);
+			this.tables = Woff2Utils.decode(source, limits);
 		}
 		else {
-			this.tables = new Tables(snapshot ? source.clone() : source);
+			this.tables = new Tables(source, limits, snapshot);
 		}
 		if (this.tables.has("CFF2") == this.tables.has("glyf")) {
 			throw new IllegalArgumentException("Expected variable TrueType or CFF2 outlines");
@@ -73,16 +75,26 @@ public final class StaticFont {
 	}
 
 	/**
-	 * Decode a variable font for repeated use.
+	 * Decode a variable font for repeated use with {@link FontLimits#DEFAULT}.
 	 * <p>Modifying the source array after this method returns has no effect on the prepared
 	 * font.
 	 * @param source the contents of one variable WOFF2, TTF or OTF font
 	 * @return a reusable, thread-safe exporter
-	 * @throws IllegalArgumentException if the source is null, unsupported or has an
-	 * invalid axis directory
+	 * @throws IllegalArgumentException for invalid input or exceeded limits
 	 */
 	public static StaticFont prepare(byte[] source) {
-		return new StaticFont(source, true);
+		return prepare(source, FontLimits.DEFAULT);
+	}
+
+	/**
+	 * Decode and retain a private copy of the font data within the supplied limits.
+	 * @param source the contents of one variable WOFF2, TTF or OTF font
+	 * @param limits byte limits applied once during preparation
+	 * @return a reusable, thread-safe exporter
+	 * @throws IllegalArgumentException for invalid inputs or exceeded limits
+	 */
+	public static StaticFont prepare(byte[] source, FontLimits limits) {
+		return new StaticFont(source, limits, true);
 	}
 
 	/**
@@ -90,7 +102,7 @@ public final class StaticFont {
 	 * @param source the contents of one variable WOFF2, TTF or OTF font
 	 * @param axes design coordinates keyed by four-character tags
 	 * @return a new TTF or OTF byte array
-	 * @throws IllegalArgumentException for invalid inputs or unsupported font data
+	 * @throws IllegalArgumentException for invalid inputs or exceeded limits
 	 * @throws IOException if writing the glyph data fails
 	 * @see #prepare(byte[])
 	 */
@@ -104,12 +116,27 @@ public final class StaticFont {
 	 * @param axes design coordinates keyed by four-character tags
 	 * @param advances the preferred source of horizontal advances
 	 * @return a new TTF or OTF byte array
-	 * @throws IllegalArgumentException for invalid inputs or unsupported font data
+	 * @throws IllegalArgumentException for invalid inputs or exceeded limits
 	 * @throws IOException if writing the glyph data fails
 	 */
 	public static byte[] instantiate(byte[] source, Map<String, ? extends Number> axes, Advances advances)
 			throws IOException {
-		return new StaticFont(source, false).instantiate(axes, advances);
+		return instantiate(source, axes, advances, FontLimits.DEFAULT);
+	}
+
+	/**
+	 * Load a font within the supplied limits and export a single face.
+	 * @param source the contents of one variable WOFF2, TTF or OTF font
+	 * @param axes design coordinates keyed by axis tag
+	 * @param advances the preferred source of horizontal advances
+	 * @param limits byte limits for loading the source
+	 * @return a new TTF or OTF byte array
+	 * @throws IllegalArgumentException for invalid inputs or exceeded limits
+	 * @throws IOException if writing the glyph data fails
+	 */
+	public static byte[] instantiate(byte[] source, Map<String, ? extends Number> axes, Advances advances,
+			FontLimits limits) throws IOException {
+		return new StaticFont(source, limits, false).instantiate(axes, advances);
 	}
 
 	/**
@@ -337,8 +364,14 @@ public final class StaticFont {
 	private static byte[] sfnt(Map<String, byte[]> tables) {
 		int n = tables.size();
 		int offset = 12 + 16 * n;
-		ByteBuffer out = ByteBuffer
-			.allocate(offset + tables.values().stream().mapToInt((v) -> (v.length + 3) & ~3).sum());
+		long size = offset;
+		for (byte[] data : tables.values()) {
+			size += (data.length + 3L) & ~3L;
+		}
+		if (size > Integer.MAX_VALUE) {
+			throw new IllegalArgumentException("Exported font is too large");
+		}
+		ByteBuffer out = ByteBuffer.allocate((int) size);
 		int log = 31 - Integer.numberOfLeadingZeros(n);
 		int range = 16 << log;
 		out.putInt(tables.containsKey("CFF ") ? 0x4F54544F : 0x10000)

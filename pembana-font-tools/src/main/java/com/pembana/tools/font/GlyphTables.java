@@ -39,7 +39,7 @@ final class GlyphTables {
 	private final int[] left;
 
 
-	GlyphTables(Bytes table, int locaLength) {
+	GlyphTables(Bytes table, int locaLength, int maxBytes) {
 		Stream in = new Stream(table);
 		int reserved = in.u16();
 		int options = in.u16();
@@ -48,8 +48,10 @@ final class GlyphTables {
 			throw broken();
 		}
 		checkLocations(locaLength, n, in.u16());
-		this.glyf = new Output(table.length());
-		this.loca = new Output(4 * (n + 1));
+		int offsets = 4 * (n + 1);
+		if (offsets > maxBytes) {
+			throw new IllegalArgumentException("Restored loca exceeds decoded font limit");
+		}
 		int[] sizes = new int[7];
 		for (int i = 0; i < 7; i++) {
 			sizes[i] = in.size();
@@ -58,6 +60,9 @@ final class GlyphTables {
 		for (int i = 0; i < 7; i++) {
 			streams[i] = in.take(sizes[i]);
 		}
+		streams[0].at(2 * n);
+		this.glyf = new Output(table.length(), maxBytes - offsets);
+		this.loca = new Output(offsets);
 		int bitmap = (n + 31 >> 5) * 4;
 		boolean[] boxed = flags(streams[5].take(bitmap), n);
 		boolean[] overlaps = ((options & 1) == 0) ? new boolean[n] : flags(in, n);
@@ -128,6 +133,7 @@ final class GlyphTables {
 	}
 
 	private void simple(int glyph, int contours, boolean boxed, boolean overlap, Stream[] streams) {
+		streams[1].at(contours);
 		int[] ends = new int[contours];
 		int n = 0;
 		for (int i = 0; i < contours; i++) {
@@ -137,6 +143,8 @@ final class GlyphTables {
 		if (n > 0xFFFF) {
 			throw broken();
 		}
+		streams[2].at(n);
+		streams[3].at(n);
 		int[] dx = new int[n];
 		int[] dy = new int[n];
 		int[] flags = new int[n];
@@ -274,8 +282,7 @@ final class GlyphTables {
 	}
 
 	// An hmtx transform can omit bearings even when the original outlines are stored verbatim.
-	private static int[] readLeftBounds(Tables tables) {
-		int count = tables.need("maxp").u16(4);
+	private static int[] readLeftBounds(Tables tables, int count) {
 		int format = tables.need("head").u16(50);
 		Bytes loca = tables.need("loca");
 		checkLocations(loca.length(), count, format);
@@ -292,19 +299,24 @@ final class GlyphTables {
 	 * Reconstruct omitted horizontal bearings from the glyph bounds.
 	 * @param tables the font directory with restored outlines
 	 * @param glyphs cached bounds from the outline transform, if applied
+	 * @param maxBytes space left for the restored table
 	 * @return the reconstructed hmtx table
 	 */
-	static byte[] hmtx(Tables tables, @Nullable GlyphTables glyphs) {
-		int[] left = (glyphs != null) ? glyphs.left : readLeftBounds(tables);
-		int n = left.length;
+	static byte[] hmtx(Tables tables, @Nullable GlyphTables glyphs, int maxBytes) {
+		int n = (glyphs != null) ? glyphs.left.length : tables.need("maxp").u16(4);
 		int full = tables.need("hhea").u16(34);
 		Bytes table = tables.need("hmtx");
 		int flags = table.u8(0);
 		if (flags < 1 || flags > 3 || full < 1 || full > n) {
 			throw new IllegalArgumentException("WOFF2 font has a broken table 'hmtx'");
 		}
+		int size = 2 * (n + full);
+		if (size > maxBytes) {
+			throw new IllegalArgumentException("Restored hmtx exceeds decoded font limit");
+		}
 		Stream bearings = new Stream(table).skip(1 + 2 * full);
-		Output out = new Output(2 * (n + full));
+		int[] left = (glyphs != null) ? glyphs.left : readLeftBounds(tables, n);
+		Output out = new Output(size);
 		for (int i = 0; i < n; i++) {
 			if (i < full) {
 				out.u16(table.u16(1 + 2 * i));
