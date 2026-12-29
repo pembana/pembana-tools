@@ -1,0 +1,72 @@
+name: Maven publication
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Publish a release or the current development snapshot
+        type: choice
+        options: [release, snapshot]
+        required: true
+        default: release
+      release-version:
+        description: Release version (e.g. 1.0.0-M1). Leave empty for snapshots.
+        type: string
+      next-snapshot-version:
+        description: Next development version (e.g. 1.0.0-SNAPSHOT). Leave empty for snapshots.
+        type: string
+      dry-run:
+        description: Verify and sign without uploading to Central, pushing refs or publishing notes
+        type: boolean
+        required: true
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maven-publication
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare publication from main
+    if: github.repository == 'pembana/pembana-tools' && github.ref == 'refs/heads/main'
+    uses: pembana/maven-release-action/.github/workflows/prepare.yml@05236f44a123c2ba3cbee82b63b3e09fbeced3d4f1d7367624dcf98d14eac8e2
+    secrets:
+      JRELEASER_GPG_SECRET_KEY: ${{ inputs.mode == 'release' && secrets.JRELEASER_GPG_SECRET_KEY || '' }}
+      JRELEASER_GPG_PASSPHRASE: ${{ inputs.mode == 'release' && secrets.JRELEASER_GPG_PASSPHRASE || '' }}
+    with:
+      project-name: Pembana™ Tools
+      mode: ${{ inputs.mode }}
+      release-version: ${{ inputs.release-version }}
+      next-snapshot-version: ${{ inputs.next-snapshot-version }}
+
+  compatibility:
+    name: Verify and stage
+    needs: prepare
+    uses: ./.github/workflows/maven.yml
+    with:
+      release-artifact-id: ${{ needs.prepare.outputs.artifact-id }}
+      release-tag: ${{ needs.prepare.outputs.tag }}
+      publication-revision: ${{ needs.prepare.outputs.revision }}
+
+  publish:
+    needs: [prepare, compatibility]
+    permissions:
+      contents: write
+    uses: pembana/maven-release-action/.github/workflows/publish.yml@05236f44a123c2ba3cbee82b63b3e09fbeced3d4f1d7367624dcf98d14eac8e2
+    secrets:
+      JRELEASER_GPG_SECRET_KEY: ${{ secrets.JRELEASER_GPG_SECRET_KEY }}
+      JRELEASER_GPG_PASSPHRASE: ${{ secrets.JRELEASER_GPG_PASSPHRASE }}
+      JRELEASER_GPG_PUBLIC_KEY: ${{ secrets.JRELEASER_GPG_PUBLIC_KEY }}
+      JRELEASER_NEXUS2_USERNAME: ${{ !inputs.dry-run && secrets.JRELEASER_NEXUS2_USERNAME || '' }}
+      JRELEASER_NEXUS2_PASSWORD: ${{ !inputs.dry-run && secrets.JRELEASER_NEXUS2_PASSWORD || '' }}
+    with:
+      project-name: Pembana™ Tools
+      mode: ${{ inputs.mode }}
+      dry-run: ${{ inputs.dry-run }}
+      revision: ${{ needs.prepare.outputs.revision }}
+      version: ${{ needs.prepare.outputs.version }}
+      tag: ${{ needs.prepare.outputs.tag }}
+      artifact-id: ${{ needs.prepare.outputs.artifact-id }}

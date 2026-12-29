@@ -48,4 +48,5 @@ renderers and tenant rules in applications that consume these libraries.
 The optional `versions` and `security` profiles run the update report and
 dependency scan. The security scan uses the configured Maven NVD server or
 `NVD_API_KEY` environment variable. Keep credentials outside the checkout.
-Deployment is disabled by default.
+Deployment is disabled by default. See the [release guide](docs/releasing.md)
+for local staging, signed dry runs and Maven Central publication.

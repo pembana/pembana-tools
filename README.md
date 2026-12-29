@@ -43,7 +43,8 @@ your local Maven repository. The current version is a development snapshot.
 ```
 
 See the [font API and examples](pembana-font-tools/README.md),
-[build and contribution guide](CONTRIBUTING.md) and [changelog](CHANGELOG.md).
+[build and contribution guide](CONTRIBUTING.md), [release guide](docs/releasing.md)
+and [changelog](CHANGELOG.md).
 
 ## Author and license
 

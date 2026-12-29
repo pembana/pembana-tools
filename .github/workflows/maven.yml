@@ -6,6 +6,15 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      publication-revision:
+        type: string
+        required: true
+      release-artifact-id:
+        type: string
+      release-tag:
+        type: string
 
 permissions:
   contents: read
@@ -20,14 +29,35 @@ jobs:
       matrix:
         java: ['21', '25']
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: ${{ inputs.release-artifact-id != '' && '0' || '1' }}
+          persist-credentials: false
+      - uses: pembana/maven-release-action/checkout@05236f44a123c2ba3cbee82b63b3e09fbeced3d4f1d7367624dcf98d14eac8e2
+        if: inputs.release-artifact-id != ''
+        with:
+          artifact-id: ${{ inputs.release-artifact-id }}
+          tag: ${{ inputs.release-tag }}
+          revision: ${{ inputs.publication-revision }}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: ${{ matrix.java }}
           distribution: temurin
-          cache: maven
+          cache: ${{ inputs.publication-revision == '' && 'maven' || '' }}
       - name: Build, test and check coverage
-        run: ./mvnw --batch-mode --no-transfer-progress -Djava.awt.headless=true clean verify
+        shell: bash
+        env:
+          REVISION: ${{ inputs.publication-revision }}
+          JAVA_VERSION: ${{ matrix.java }}
+        run: |
+          goals=(clean verify)
+          if [[ -n $REVISION ]]; then
+            test "$(git rev-parse HEAD)" = "$REVISION"
+            if [[ $JAVA_VERSION == 21 ]]; then
+              goals=(-Ppublication clean deploy)
+            fi
+          fi
+          ./mvnw --batch-mode --no-transfer-progress -Djava.awt.headless=true "${goals[@]}"
       - name: Check the font artifacts and run the packaged CLI
         shell: bash
         run: |
@@ -63,7 +93,7 @@ jobs:
           done
           test -s "$module/target/Figtree-Bold.ttf"
       - name: Check out the Brotli reference implementation
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: google/brotli
           ref: db24a98aed38a16de78cc05ca15cdd8dc2a0d92d # v1.2.1
@@ -71,3 +101,12 @@ jobs:
           persist-credentials: false
       - name: Compare Java Brotli decoders on generated streams
         run: bash pembana-font-tools/src/test/brotli/compare.sh target/google-brotli "$FONT_JAR"
+      - name: Preserve the tested Java 21 artifacts for signing
+        if: inputs.publication-revision != '' && matrix.java == '21'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staging-${{ inputs.publication-revision }}
+          path: target/staging-deploy/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
