@@ -16,8 +16,6 @@
 
 package com.pembana.tools.font;
 
-import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -78,7 +76,7 @@ public final class Convert {
 		FontLimits limits = new FontLimits(maxInput, maxDecoded);
 		byte[] result;
 		try {
-			result = StaticFont.instantiate(readSource(input, limits), axes, advances, limits);
+			result = StaticFont.prepare(input, limits).instantiate(axes, advances);
 		}
 		catch (FontFormatException ex) {
 			logger.log(System.Logger.Level.ERROR, "Cannot convert " + input + ". " + ex.getMessage());
@@ -88,25 +86,6 @@ public final class Convert {
 		Path target = Path.of(args[1]);
 		Files.write(target, result, StandardOpenOption.CREATE_NEW);
 		logger.log(System.Logger.Level.INFO, () -> "Wrote " + target + " (" + result.length + " bytes)");
-	}
-
-	/**
-	 * Read a font within the byte limit, even if it grows after the initial size check.
-	 * @param input path to the source font
-	 * @param limits limits on the input file
-	 * @return the complete file contents
-	 * @throws IOException if the file size or contents cannot be read
-	 */
-	private static byte[] readSource(Path input, FontLimits limits) throws IOException {
-		limits.checkInput(Files.size(input));
-		// Bound the read as well in case the file has grown since the size check.
-		try (InputStream stream = Files.newInputStream(input)) {
-			byte[] source = stream.readNBytes(limits.maxInputBytes());
-			if (stream.read() != -1) {
-				throw new IllegalArgumentException("Font input exceeds " + limits.maxInputBytes() + " bytes");
-			}
-			return source;
-		}
 	}
 
 }

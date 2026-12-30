@@ -17,8 +17,11 @@
 package com.pembana.tools.font;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,7 +33,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * Prepare a variable font and export static faces at specific design coordinates.
  *
- * <p>Use {@link #prepare(byte[])} to share the decoded font across conversions and threads.
+ * <p>Use {@link #prepare(byte[])}, {@link #prepare(InputStream)} or {@link #prepare(Path)}
+ * to share the decoded font across conversions and threads.
  * Each call to {@link #instantiate(Map)} owns its result and variation state. No global
  * font cache is maintained.
  *
@@ -63,7 +67,7 @@ public final class StaticFont {
 	 * keep their own bytes so later changes to the caller's array cannot affect them.
 	 * @param source variable WOFF2, TTF or OTF data
 	 * @param limits input and decoded size limits
-	 * @param snapshot whether to copy uncompressed input for repeated use
+	 * @param snapshot whether to copy uncompressed input owned by the caller
 	 */
 	private StaticFont(byte[] source, FontLimits limits, boolean snapshot) {
 		requireArgument(source, "Source");
@@ -114,6 +118,74 @@ public final class StaticFont {
 	 */
 	public static StaticFont prepare(byte[] source, FontLimits limits) {
 		return new StaticFont(source, limits, true);
+	}
+
+	/**
+	 * Read one variable font from the current stream position to the end of the stream
+	 * with {@link FontLimits#DEFAULT}. The caller retains responsibility for closing
+	 * the stream, even if preparation fails.
+	 * @param source stream containing a variable WOFF2, TTF or OTF font
+	 * @return a reusable, thread-safe exporter independent of the stream
+	 * @throws IOException if reading the stream fails
+	 * @throws FontFormatException for malformed or unsupported font data
+	 * @throws IllegalArgumentException if the source is null or a limit is exceeded
+	 */
+	public static StaticFont prepare(InputStream source) throws IOException {
+		return prepare(source, FontLimits.DEFAULT);
+	}
+
+	/**
+	 * Read one variable font from the current stream position to the end of the stream.
+	 * At most one byte beyond the input limit is read to detect oversized fonts.
+	 * The stream stays open on success and failure and can be closed immediately
+	 * after preparation.
+	 * @param source stream containing a variable WOFF2, TTF or OTF font
+	 * @param limits byte limits applied once during preparation
+	 * @return a reusable, thread-safe exporter independent of the stream
+	 * @throws IOException if reading the stream fails
+	 * @throws FontFormatException for malformed or unsupported font data
+	 * @throws IllegalArgumentException if the source or limits are null or a limit is exceeded
+	 */
+	public static StaticFont prepare(InputStream source, FontLimits limits) throws IOException {
+		requireArgument(source, "Source");
+		int maxBytes = requireArgument(limits, "Limits").maxInputBytes();
+		byte[] data = source.readNBytes(maxBytes);
+		if (data.length == maxBytes && source.read() != -1) {
+			limits.checkInput((long) maxBytes + 1);
+		}
+		// The read created a private array, so even uncompressed tables can use it directly.
+		return new StaticFont(data, limits, false);
+	}
+
+	/**
+	 * Read one variable font with {@link FontLimits#DEFAULT}. The file is closed
+	 * before this method returns or throws.
+	 * @param source path to a variable WOFF2, TTF or OTF font
+	 * @return a reusable, thread-safe exporter independent of the file
+	 * @throws IOException if the file cannot be accessed, read or closed
+	 * @throws FontFormatException for malformed or unsupported font data
+	 * @throws IllegalArgumentException if the source is null or a limit is exceeded
+	 */
+	public static StaticFont prepare(Path source) throws IOException {
+		return prepare(source, FontLimits.DEFAULT);
+	}
+
+	/**
+	 * Read one variable font, checking the file size before opening it and bounding
+	 * the read in case the file grows. The file is closed on success and failure.
+	 * @param source path to a variable WOFF2, TTF or OTF font
+	 * @param limits byte limits applied once during preparation
+	 * @return a reusable, thread-safe exporter independent of the file
+	 * @throws IOException if the file cannot be accessed, read or closed
+	 * @throws FontFormatException for malformed or unsupported font data
+	 * @throws IllegalArgumentException if the source or limits are null or a limit is exceeded
+	 */
+	public static StaticFont prepare(Path source, FontLimits limits) throws IOException {
+		requireArgument(source, "Source");
+		requireArgument(limits, "Limits").checkInput(Files.size(source));
+		try (InputStream input = Files.newInputStream(source)) {
+			return prepare(input, limits);
+		}
 	}
 
 	/**

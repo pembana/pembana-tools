@@ -16,6 +16,7 @@
 
 package com.pembana.tools.font;
 
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -64,13 +65,24 @@ class StaticFontTests {
 
 	/** Test invalid calls from consumers that do not run static null analysis. */
 	@Test
-	@SuppressWarnings("NullAway")
+	@SuppressWarnings({ "NullAway", "DataFlowIssue" })
 	void explainsNullArguments() throws Exception {
 		StaticFont font = StaticFont.prepare(Files.readAllBytes(SEEDLING));
-		assertThatIllegalArgumentException().isThrownBy(() -> StaticFont.prepare(null))
+		assertThatIllegalArgumentException().isThrownBy(() -> StaticFont.prepare((byte[]) null))
+			.withMessage("Source must not be null");
+		assertThatIllegalArgumentException().isThrownBy(() -> StaticFont.prepare((InputStream) null))
+			.withMessage("Source must not be null");
+		assertThatIllegalArgumentException().isThrownBy(() -> StaticFont.prepare((Path) null))
 			.withMessage("Source must not be null");
 		assertThatIllegalArgumentException().isThrownBy(() -> StaticFont.prepare(new byte[0], null))
 			.withMessage("Limits must not be null");
+		assertThatIllegalArgumentException().isThrownBy(() -> StaticFont.prepare(SEEDLING, null))
+			.withMessage("Limits must not be null");
+		try (InputStream input = Files.newInputStream(SEEDLING)) {
+			assertThatIllegalArgumentException().isThrownBy(() -> StaticFont.prepare(input, null))
+				.withMessage("Limits must not be null");
+			assertThat(input.read()).isEqualTo('w');
+		}
 		assertThatIllegalArgumentException().isThrownBy(() -> font.instantiate(null))
 			.withMessage("Axes must not be null");
 		assertThatIllegalArgumentException().isThrownBy(() -> font.instantiate(Map.of(), null))

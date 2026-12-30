@@ -4,6 +4,9 @@
 
 ### Added
 
+- [`StaticFont.prepare`](pembana-font-tools/README.md#load-a-file-or-classpath-resource)
+  accepts a `Path` or `InputStream` with default or custom byte limits. It closes
+  files it opens and leaves caller-provided streams open.
 - [`FontFormatException`](pembana-font-tools/README.md#handle-invalid-fonts)
   reports malformed or unsupported fonts with the failing stage and any known
   table or byte offset. Existing `IllegalArgumentException` handlers still work.

@@ -47,6 +47,50 @@ Prepare a separate italic source when the font supplies one.
   metrics variation table. Figtree's upright Ú has an advance of 709 units in both
   static faces at weights 400 and 700. HVAR gives 707 and 704 units, respectively.
 
+## Load a file or classpath resource
+
+Use `StaticFont.prepare(path)` for a local file or `StaticFont.prepare(input)`
+for an open stream. Both return a reusable font that owns its data. You can
+close the stream or delete the file before exporting the first face.
+
+```java
+import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Path;
+import java.util.Map;
+
+import com.pembana.tools.font.StaticFont;
+
+class FontSources {
+
+    byte[] boldFromFile(Path path) throws IOException {
+        StaticFont font = StaticFont.prepare(path);
+        return font.instantiate(Map.of("wght", 700));
+    }
+
+    StaticFont fromClasspath() throws IOException {
+        String name = "/fonts/Figtree-Variable.woff2";
+        try (InputStream input = FontSources.class.getResourceAsStream(name)) {
+            if (input == null) {
+                throw new FileNotFoundException(name);
+            }
+            return StaticFont.prepare(input);
+        }
+    }
+}
+```
+
+The path overload opens and closes the file. The stream overload reads from
+the current position to the end and leaves the stream open, even on failure.
+The caller closes it. Both overloads propagate `IOException` for I/O failures
+and reject a null source or null limits with `IllegalArgumentException`.
+With multiple overloads, a bare `prepare(null)` is ambiguous at compile time.
+
+Both use the [default byte limits](#limit-font-loading). To supply your own,
+call `StaticFont.prepare(path, limits)` or `StaticFont.prepare(input, limits)`.
+An oversized stream consumes at most one byte beyond the input limit.
+
 ## Handle invalid fonts
 
 [`FontFormatException`](src/main/java/com/pembana/tools/font/FontFormatException.java)
@@ -98,7 +142,7 @@ unless you supply other limits. Both values must be positive byte counts.
 
 | Limit | Default | What counts |
 | --- | --- | --- |
-| `maxInputBytes` | 64 MiB (67,108,864 bytes) | The complete input file or byte array. |
+| `maxInputBytes` | 64 MiB (67,108,864 bytes) | The complete file, byte array or remaining stream contents. |
 | `maxDecodedBytes` | 128 MiB (134,217,728 bytes) | For TTF and OTF, both the file size and the sum of table lengths. For WOFF2, each of the sizes below. |
 
 For WOFF2, the decoder checks the declared SFNT size and independently
@@ -123,7 +167,7 @@ byte[] regular = prepared.instantiate(Map.of("wght", 400));
 
 Loading fails with `IllegalArgumentException` if a limit is exceeded. A prepared
 font passes these checks once. For larger trusted assets, increase the limits
-for that call. Bound reads before building the input array in your application.
+for that call. The path and stream overloads bound the read for you.
 
 **Use trusted fonts.** The limits do not cap total heap, CPU time, temporary
 buffers, simultaneous conversions or the exported face size. Compressed,
