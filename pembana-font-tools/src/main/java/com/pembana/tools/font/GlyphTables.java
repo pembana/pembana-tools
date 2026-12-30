@@ -73,7 +73,7 @@ final class GlyphTables {
 		streams[0].at(2 * n);
 		this.glyf = new Output(table.length(), maxBytes - offsets);
 		this.loca = new Output(offsets);
-		int bitmap = (n + 31 >> 5) * 4;
+		int bitmap = ((n + 31) >> 5) * 4;
 		boolean[] boxed = flags(streams[5].take(bitmap), n);
 		boolean[] overlaps = ((options & 1) == 0) ? new boolean[n] : flags(in, n);
 		this.left = new int[n];
@@ -286,7 +286,7 @@ final class GlyphTables {
 			y = 1 + ((flag - 20 & 0x0C) << 2) + (b & 15);
 		}
 		else if (flag < 120) {
-			x = 1 + ((flag - 84) / 12 << 8) + b;
+			x = 1 + (((flag - 84) / 12) << 8) + b;
 			y = 1 + ((flag - 84) % 12 >> 2 << 8) + in.u8();
 		}
 		else if (flag < 124) {

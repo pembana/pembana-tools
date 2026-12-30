@@ -55,8 +55,8 @@ final class StaticMarks {
 	 * @param source original glyph positioning table
 	 * @param store adjustments for this face
 	 */
-	StaticMarks(ByteBuffer source, VariationStore store) {
-		this.original = ByteBuffer.wrap(source.array().clone());
+	StaticMarks(byte[] source, VariationStore store) {
+		this.original = ByteBuffer.wrap(source.clone());
 		this.store = store;
 	}
 
@@ -419,12 +419,12 @@ final class StaticMarks {
 	 * @param out positioning table after the other layout adjustments
 	 * @return the finished table, unchanged when no marks needed rebuilding
 	 */
-	byte[] finish(ByteBuffer out) {
+	byte[] finish(byte[] out) {
 		if (this.lookups.isEmpty()) {
-			return out.array();
+			return out;
 		}
 		int list = u(8);
-		int data = out.capacity();
+		int data = out.length;
 		int length = 0;
 		for (Lookup valueLookup : this.lookups) {
 			data += 6 + valueLookup.parts.size() * 10 + ((valueLookup.filtering < 0) ? 0 : 2);
@@ -433,7 +433,7 @@ final class StaticMarks {
 			}
 		}
 		ByteBuffer buffer = ByteBuffer.allocate(Math.addExact(data, length));
-		buffer.put(out.array());
+		buffer.put(out);
 		for (Lookup valueLookup : this.lookups) {
 			int lookup = buffer.position();
 			buffer.putShort(valueLookup.reference, offset(lookup - list));

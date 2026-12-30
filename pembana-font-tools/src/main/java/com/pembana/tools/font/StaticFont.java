@@ -559,7 +559,7 @@ public final class StaticFont {
 	/**
 	 * Encode the selected names as Windows Unicode records followed by their text.
 	 * @param names name identifiers and labels in record order
-	 * @return the complete {@code name} table
+	 * @return the complete OpenType naming table
 	 */
 	private static byte[] nameTable(Map<Integer, String> names) {
 		int base = 6 + 12 * names.size();

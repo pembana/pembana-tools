@@ -47,10 +47,10 @@ final class StaticLayout {
 	 * @param store changes at the selected axis values
 	 * @param pos table to update
 	 */
-	private StaticLayout(VariationStore store, ByteBuffer pos) {
+	private StaticLayout(VariationStore store, byte[] pos) {
 		this.store = store;
 		this.marks = new StaticMarks(pos, store);
-		this.pos = pos;
+		this.pos = ByteBuffer.wrap(pos);
 	}
 
 	/**
@@ -97,25 +97,26 @@ final class StaticLayout {
 			byte[] data = tables.get(tag);
 			if (data != null) {
 				try {
-					tables.put(tag, selectFeatures(ByteBuffer.wrap(data), coords));
+					tables.put(tag, selectFeatures(data, coords));
 				}
 				catch (RuntimeException ex) {
 					throw FontFormatException.at(FontFormatException.Stage.INSTANTIATION, tag, ex);
 				}
 			}
 		}
-		ByteBuffer pos = tables.containsKey("GPOS") ? ByteBuffer.wrap(tables.get("GPOS")) : null;
 		if (tables.containsKey("BASE")) {
 			freezeBaselines(tables.get("BASE"), values);
 		}
-		if (!tables.containsKey("GDEF")) {
+		byte[] definitions = tables.get("GDEF");
+		if (definitions == null) {
 			return;
 		}
-		ByteBuffer defs = ByteBuffer.wrap(tables.get("GDEF"));
+		ByteBuffer defs = ByteBuffer.wrap(definitions);
 		if (defs.getInt(0) != 0x00010003 || defs.getInt(14) == 0) {
 			return;
 		}
-		VariationStore store = new VariationStore(new Bytes(defs.array()).asTable("GDEF").requiredRef32(14), values);
+		VariationStore store = new VariationStore(new Bytes(definitions).asTable("GDEF").requiredRef32(14), values);
+		byte[] pos = tables.get("GPOS");
 		if (pos != null) {
 			StaticLayout layout = new StaticLayout(store, pos);
 			layout.rewriteLookups();
@@ -123,7 +124,7 @@ final class StaticLayout {
 		}
 		int carets = word(defs, 8);
 		if (carets != 0) {
-			new StaticLayout(store, defs).freezeCarets(carets);
+			new StaticLayout(store, definitions).freezeCarets(carets);
 		}
 		defs.putInt(14, 0).putShort(2, (short) 2);
 	}
@@ -157,7 +158,7 @@ final class StaticLayout {
 		if (buffer.getInt(8) == 0) {
 			return;
 		}
-		StaticLayout layout = new StaticLayout(new VariationStore(new Bytes(table).asTable("BASE").requiredRef32(8), values), buffer);
+		StaticLayout layout = new StaticLayout(new VariationStore(new Bytes(table).asTable("BASE").requiredRef32(8), values), table);
 		for (int at : new int[] { 4, 6 }) {
 			int axis = word(buffer, at);
 			if (axis == 0) {
@@ -229,18 +230,19 @@ final class StaticLayout {
 	/**
 	 * Choose the first set of alternative layout rules whose conditions match the selected
 	 * face, then remove the link to the alternatives.
-	 * @param buffer substitution or positioning table
+	 * @param table substitution or positioning table
 	 * @param coords axis coordinates scaled by 16384
 	 * @return the layout table with its selection fixed
 	 */
-	private static byte[] selectFeatures(ByteBuffer buffer, int[] coords) {
+	private static byte[] selectFeatures(byte[] table, int[] coords) {
+		ByteBuffer buffer = ByteBuffer.wrap(table);
 		if (buffer.getInt(0) == 0x10000) {
-			return buffer.array();
+			return table;
 		}
 		require(buffer.getInt(0) == 0x10001, "layout table version");
 		int variants = buffer.getInt(10);
 		if (variants == 0) {
-			return buffer.array();
+			return table;
 		}
 		require(buffer.getInt(variants) == 0x10000, "FeatureVariations version");
 		int list = word(buffer, 6);
@@ -248,23 +250,24 @@ final class StaticLayout {
 			int entry = variants + 8 + 8 * k;
 			int condition = buffer.getInt(entry);
 			if (condition == 0 || applies(buffer, variants + condition, coords)) {
-				buffer = substituteFeatures(buffer, list, variants + buffer.getInt(entry + 4));
+				table = substituteFeatures(table, list, variants + buffer.getInt(entry + 4));
 				break;
 			}
 		}
-		buffer.putInt(10, 0).putShort(2, (short) 0);
-		return buffer.array();
+		ByteBuffer.wrap(table).putInt(10, 0).putShort(2, (short) 0);
+		return table;
 	}
 
 	/**
 	 * Point each affected feature at its chosen replacement. Copy a replacement to the end if
 	 * the feature list cannot point backward to it.
-	 * @param buffer current layout table
+	 * @param table current layout table
 	 * @param list start of the feature list
 	 * @param changes start of the replacement records
-	 * @return the updated buffer, expanded if a feature had to move
+	 * @return the updated table, expanded if a feature had to move
 	 */
-	private static ByteBuffer substituteFeatures(ByteBuffer buffer, int list, int changes) {
+	private static byte[] substituteFeatures(byte[] table, int list, int changes) {
+		ByteBuffer buffer = ByteBuffer.wrap(table);
 		for (int i = 0; i < word(buffer, changes + 4); i++) {
 			int p = changes + 6 + 6 * i;
 			int alternate = changes + buffer.getInt(p + 2);
@@ -274,16 +277,17 @@ final class StaticLayout {
 			if (offset <= 0) {
 				require(word(buffer, alternate) == 0, "relocation of feature parameters");
 				int size = 4 + 2 * word(buffer, alternate + 2);
-				int end = buffer.capacity();
-				byte[] result = java.util.Arrays.copyOf(buffer.array(), end + size);
-				System.arraycopy(buffer.array(), alternate, result, end, size);
-				buffer = ByteBuffer.wrap(result);
+				int end = table.length;
+				byte[] result = java.util.Arrays.copyOf(table, end + size);
+				System.arraycopy(table, alternate, result, end, size);
+				table = result;
+				buffer = ByteBuffer.wrap(table);
 				offset = end - list;
 			}
 			require(offset > 0 && offset <= 65535, "feature table offset");
 			buffer.putShort(list + 6 + 6 * word(buffer, p), (short) offset);
 		}
-		return buffer;
+		return table;
 	}
 
 	/**

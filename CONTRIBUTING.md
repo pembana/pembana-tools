@@ -10,8 +10,11 @@ dependencies.
 ./mvnw -pl pembana-font-tools -am clean verify
 ```
 
-The build checks Spring Java style and JSpecify nullability in main and test
-sources. JaCoCo requires at least 80% line and instruction coverage and 75% branch
+Maven checks Spring Java style and runs the standard Error Prone checks on both
+main and test sources. NullAway checks JSpecify nullability in both source sets.
+Compiler warnings fail the build locally and in CI on JDK 21 and 25.
+
+JaCoCo requires at least 80% line and instruction coverage and 75% branch
 coverage per module. Test successful conversion and rejection of malformed inputs.
 Use a full suite for coverage. The font tests include all required fixtures.
 To exercise another copy of the same Figtree files, set `-Dfigtree.dir` to their

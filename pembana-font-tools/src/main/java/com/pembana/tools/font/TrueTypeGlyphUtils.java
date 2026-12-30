@@ -192,9 +192,10 @@ abstract class TrueTypeGlyphUtils {
 
 			int newX = StaticFont.signed(outline.x[i]);
 			int newY = StaticFont.signed(outline.y[i]);
+			boolean onCurve = outline.on[i];
 			// Mark possible overlap on the first point. Merging contours would invalidate
 			// hints.
-			int flags = ((outline.on[i]) ? 1 : 0) | ((i == 0) ? 0x40 : 0);
+			int flags = (onCurve ? 1 : 0) | ((i == 0) ? 0x40 : 0);
 			flags |= delta(xs, newX - x, 2, 16);
 			flags |= delta(ys, newY - y, 4, 32);
 			out.writeByte(flags);

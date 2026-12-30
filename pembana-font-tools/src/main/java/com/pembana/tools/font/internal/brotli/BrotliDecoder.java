@@ -40,7 +40,6 @@ import com.pembana.tools.font.FontLimits;
  *
  * @author Gunnar Hillert
  * @since 1.0
- * @hidden
  */
 public final class BrotliDecoder {
 
@@ -360,7 +359,7 @@ public final class BrotliDecoder {
 			int length = switch (n) {
 				case 1, 2 -> 1;
 				case 3 -> (i == 0) ? 1 : 2;
-				default -> (steep) ? Math.min(i + 1, 3) : 2;
+				default -> steep ? Math.min(i + 1, 3) : 2;
 			};
 			lengths[symbols[i]] = (byte) length;
 			this.lengthCounts[length]++;
@@ -829,8 +828,8 @@ public final class BrotliDecoder {
 		int rest = code - 16 - direct;
 		int high = rest >> postfix;
 		int extra = 1 + (high >> 1);
-		int offset = (2 + (high & 1) << extra) - 4;
-		return (offset + bits(extra) << postfix) + (rest & (1 << postfix) - 1) + direct + 1;
+		int offset = ((2 + (high & 1)) << extra) - 4;
+		return ((offset + bits(extra)) << postfix) + (rest & ((1 << postfix) - 1)) + direct + 1;
 	}
 
 	/**

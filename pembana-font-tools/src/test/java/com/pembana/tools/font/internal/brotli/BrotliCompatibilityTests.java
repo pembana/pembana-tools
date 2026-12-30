@@ -49,7 +49,7 @@ class BrotliCompatibilityTests {
 	void decodesReferenceStream(String name, int size, String sha256, String input)
 			throws IOException, NoSuchAlgorithmException {
 
-		byte[] encoded = (input.endsWith(".br")) ? Files.readAllBytes(Path.of(FIXTURES, input))
+		byte[] encoded = input.endsWith(".br") ? Files.readAllBytes(Path.of(FIXTURES, input))
 				: HexFormat.of().parseHex(input);
 		byte[] decoded = BrotliDecoder.decompress(encoded, 0, encoded.length, size);
 		byte[] digest = MessageDigest.getInstance("SHA-256").digest(decoded);

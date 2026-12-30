@@ -198,7 +198,7 @@ final class Bytes {
 		if (at < 0 || at >= this.length - 1) {
 			throw cutOff(at);
 		}
-		return (this.data[this.start + at] & 0xFF) << 8 | this.data[this.start + at + 1] & 0xFF;
+		return (this.data[this.start + at] & 0xFF) << 8 | (this.data[this.start + at + 1] & 0xFF);
 	}
 
 	/**

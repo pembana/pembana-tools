@@ -237,7 +237,7 @@ final class Cff2 {
 	private static double[] dictValues(int key, double[] stack, double[] deltas, int n) {
 		// DICT arrays encode relative defaults, but variation deltas are per absolute
 		// coordinate. Re-difference the resolved values before writing the CFF1 DICT.
-		boolean array = key >= 6 && key <= 9 || key == 1212 || key == 1213;
+		boolean array = (key >= 6 && key <= 9) || key == 1212 || key == 1213;
 		double[] values = new double[n];
 		for (int i = 0; i < n; i++) {
 			values[i] = stack[i] + deltas[i] - ((array && i > 0) ? deltas[i - 1] : 0);

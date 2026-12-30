@@ -194,7 +194,7 @@ abstract class VariationUtils {
 	 * @return the contribution factor
 	 */
 	static double share(double v, double start, double peak, double end) {
-		if (peak == 0 || v == peak || start > peak || peak > end || start < 0 && end > 0) {
+		if (peak == 0 || v == peak || start > peak || peak > end || (start < 0 && end > 0)) {
 			return 1;
 		}
 		if (v <= start || v >= end) {

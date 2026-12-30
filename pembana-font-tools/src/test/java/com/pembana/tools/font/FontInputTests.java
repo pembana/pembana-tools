@@ -122,8 +122,8 @@ class FontInputTests {
 		// The adjacent head and hhea entries use single-byte lengths in this fixture.
 		assertThat(file[74]).isEqualTo((byte) 54);
 		assertThat(file[76]).isEqualTo((byte) 36);
-		file[74] -= 3;
-		file[76] += 3;
+		file[74] = 51;
+		file[76] = 39;
 		assertThatIllegalArgumentException().isThrownBy(() -> StaticFont.prepare(file))
 			.withMessageContaining("Truncated head");
 	}

@@ -152,10 +152,10 @@ final class Stream {
 		int value = 0;
 		for (int i = 0; i < 5; i++) {
 			int b = u8();
-			if (i == 0 && b == 0x80 || value >> 24 != 0) {
+			if ((i == 0 && b == 0x80) || value >> 24 != 0) {
 				break;
 			}
-			value = value << 7 | b & 0x7F;
+			value = value << 7 | (b & 0x7F);
 			if (b < 0x80) {
 				return value;
 			}

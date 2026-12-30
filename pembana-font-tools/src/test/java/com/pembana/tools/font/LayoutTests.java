@@ -77,6 +77,34 @@ class LayoutTests {
 		}
 	}
 
+	/** Keep both feature offsets correct when only the first replacement has to move. */
+	@Test
+	void relocatesFeaturesBeforeTheFeatureList() {
+		var layout = ByteBuffer.allocate(86);
+		layout.putInt(0, 0x10001).putShort(6, (short) 64).putInt(10, 14);
+		// One unconditional variation at 14 points to the substitution table at 30.
+		layout.position(14).putInt(0x10000).putInt(1).putInt(0).putInt(16);
+		layout.putInt(0x10000).putShort((short) 2);
+		layout.putShort((short) 0).putInt(18).putShort((short) 1).putInt(50);
+		// Replacement features at 48 and 80 sit on opposite sides of the list at 64.
+		layout.position(48).putShort((short) 0).putShort((short) 1).putShort((short) 3);
+		layout.putShort(64, (short) 2);
+		layout.position(80).putShort((short) 0).putShort((short) 1).putShort((short) 5);
+		var tables = new TreeMap<String, byte[]>();
+		tables.put("GSUB", layout.array());
+
+		StaticLayout.freeze(new double[0], tables);
+
+		var result = new Bytes(Objects.requireNonNull(tables.get("GSUB")));
+		assertThat(result.u32(0)).isEqualTo(0x10000);
+		assertThat(result.u32(10)).isZero();
+		assertThat(result.length()).isEqualTo(92);
+		assertThat(64 + result.u16(70)).isEqualTo(86);
+		assertThat(result.u16(90)).isEqualTo(3);
+		assertThat(64 + result.u16(76)).isEqualTo(80);
+		assertThat(result.u16(84)).isEqualTo(5);
+	}
+
 	/** Preserve explicit vertical origins and use the default for the other glyphs. */
 	@Test
 	void writesOnlyNonDefaultVerticalOrigins() throws Exception {

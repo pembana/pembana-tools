@@ -60,7 +60,7 @@ class FontReferenceTests {
 		Map<Instance, List<Glyph>> references = new LinkedHashMap<>();
 		List<String> rows = Files.readAllLines(FIXTURES.resolve("instances/glyphs.csv"));
 		for (String row : rows.subList(1, rows.size())) {
-			String[] fields = row.split(",");
+			String[] fields = row.split(",", -1);
 			Instance instance = new Instance(fields[0], fields[1], Integer.parseInt(fields[2]));
 			references.computeIfAbsent(instance, (key) -> new ArrayList<>()).add(Glyph.parse(fields));
 		}
@@ -110,13 +110,13 @@ class FontReferenceTests {
 
 
 	/** A location in the variable font, including the default with all coordinates omitted. */
-	private record Instance(String source, String location, int unitsPerEm) {
+	record Instance(String source, String location, int unitsPerEm) {
 
 		Map<String, Double> axes() {
 			Map<String, Double> axes = new LinkedHashMap<>();
 			if (!this.location.equals("default")) {
-				for (String coordinate : this.location.split(" ")) {
-					String[] pair = coordinate.split("=");
+				for (String coordinate : this.location.split(" ", -1)) {
+					String[] pair = coordinate.split("=", 2);
 					axes.put(pair[0], Double.valueOf(pair[1]));
 				}
 			}
@@ -127,7 +127,7 @@ class FontReferenceTests {
 
 
 	/** One Unicode mapping with its two advance widths, left bearing and control bounds. */
-	private record Glyph(int codePoint, int id, int advance, int hvarAdvance, int lsb,
+	record Glyph(int codePoint, int id, int advance, int hvarAdvance, int lsb,
 			int xMin, int yMin, int xMax, int yMax) {
 
 		static Glyph parse(String[] fields) {

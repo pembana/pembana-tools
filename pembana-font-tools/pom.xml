@@ -42,7 +42,7 @@
 					<execution>
 						<id>default-testCompile</id>
 						<configuration>
-							<compilerArgs>
+							<compilerArgs combine.children="append">
 								<arg>--add-modules=java.desktop</arg>
 								<arg>${test.desktop.access}</arg>
 							</compilerArgs>

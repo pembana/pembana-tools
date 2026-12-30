@@ -318,6 +318,7 @@ abstract class StaticCffUtils {
 	 * @param cff the encoded CFF1 table
 	 * @param bounds bounding boxes in glyph order
 	 */
+	@SuppressWarnings("ArrayRecordComponent") // The overrides below compare and hash both arrays by content.
 	record Result(byte[] cff, Bounds[] bounds) {
 
 		/** Compare the table bytes and glyph bounds by content. */

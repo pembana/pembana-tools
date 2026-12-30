@@ -44,7 +44,7 @@ jobs:
           java-version: ${{ matrix.java }}
           distribution: temurin
           cache: ${{ inputs.publication-revision == '' && 'maven' || '' }}
-      - name: Build, test and check coverage
+      - name: Compile with Error Prone and NullAway, run tests and check coverage
         shell: bash
         env:
           REVISION: ${{ inputs.publication-revision }}

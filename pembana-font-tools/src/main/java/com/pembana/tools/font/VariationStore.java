@@ -163,7 +163,7 @@ final class VariationStore {
 		int size = (format >> 4 & 3) + 1;
 		int innerBits = (format & 15) + 1;
 		int entry = map.unsigned((wide ? 6 : 4) + size * Math.min(i, n - 1), size);
-		return entry >>> innerBits << 16 | entry & (1 << innerBits) - 1;
+		return entry >>> innerBits << 16 | (entry & ((1 << innerBits) - 1));
 	}
 
 }

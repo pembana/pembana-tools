@@ -299,7 +299,28 @@
 				<configuration>
 					<debuglevel>lines,source</debuglevel>
 					<parameters>true</parameters>
+					<failOnWarning>true</failOnWarning>
 				</configuration>
+				<!-- Explicitly enable Error Prone in both executions so the nullability plugin
+				     adds NullAway to the standard checks instead of disabling them. -->
+				<executions>
+					<execution>
+						<id>default-compile</id>
+						<configuration>
+							<compilerArgs>
+								<arg>-Xplugin:ErrorProne</arg>
+							</compilerArgs>
+						</configuration>
+					</execution>
+					<execution>
+						<id>default-testCompile</id>
+						<configuration>
+							<compilerArgs>
+								<arg>-Xplugin:ErrorProne</arg>
+							</compilerArgs>
+						</configuration>
+					</execution>
+				</executions>
 			</plugin>
 			<plugin>
 				<artifactId>maven-source-plugin</artifactId>
