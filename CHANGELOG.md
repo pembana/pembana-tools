@@ -4,6 +4,9 @@
 
 ### Added
 
+- Pembana Font Tools now ships as the [Java module](pembana-font-tools/README.md#use-the-java-module)
+  `com.pembana.tools.font`. It keeps the existing module name and exports only
+  the public font package.
 - [`StaticFont.prepare`](pembana-font-tools/README.md#load-a-file-or-classpath-resource)
   accepts a `Path` or `InputStream` with default or custom byte limits. It closes
   files it opens and leaves caller-provided streams open.

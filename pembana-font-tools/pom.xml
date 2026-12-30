@@ -13,6 +13,8 @@
 	<url>https://github.com/pembana/pembana-tools</url>
 	<properties>
 		<openpdf.version>3.0.7</openpdf.version>
+		<!-- Figtree tests load exported fonts with Java 2D. -->
+		<test.desktop.access>--add-reads=com.pembana.tools.font=java.desktop</test.desktop.access>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -35,15 +37,32 @@
 	<build>
 		<plugins>
 			<plugin>
+				<artifactId>maven-compiler-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>default-testCompile</id>
+						<configuration>
+							<compilerArgs>
+								<arg>--add-modules=java.desktop</arg>
+								<arg>${test.desktop.access}</arg>
+							</compilerArgs>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<argLine>@{argLine} ${test.desktop.access}</argLine>
+				</configuration>
+			</plugin>
+			<plugin>
 				<artifactId>maven-jar-plugin</artifactId>
 				<configuration>
 					<archive>
 						<manifest>
 							<mainClass>com.pembana.tools.font.Convert</mainClass>
 						</manifest>
-						<manifestEntries>
-							<Automatic-Module-Name>com.pembana.tools.font</Automatic-Module-Name>
-						</manifestEntries>
 					</archive>
 				</configuration>
 			</plugin>

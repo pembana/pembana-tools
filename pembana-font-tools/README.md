@@ -9,6 +9,19 @@ If you used the standalone prototype, change imports from `fontinstance` to
 `com.pembana.tools.font`. The [public entry point](src/main/java/com/pembana/tools/font/StaticFont.java)
 is `StaticFont`.
 
+## Use the Java module
+
+On the module path, add this directive to your application's `module-info.java`.
+
+```java
+requires com.pembana.tools.font;
+```
+
+The [module descriptor](src/main/java/module-info.java) exports only
+`com.pembana.tools.font`. The Brotli decoder stays internal. JSpecify is
+optional at runtime. Applications using the classpath can use the same JAR
+without any module configuration.
+
 ## Export a face
 
 For a single style, call `StaticFont.instantiate(woff2, Map.of("wght", 700f))`.

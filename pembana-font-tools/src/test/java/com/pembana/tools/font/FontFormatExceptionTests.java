@@ -196,7 +196,7 @@ class FontFormatExceptionTests {
 	}
 
 	/**
-	 * Fail before creating an output file and print only the format diagnostic.
+	 * Launch the CLI as a named module and check that a format error leaves no output file.
 	 * @param directory isolated working files
 	 */
 	@Test
@@ -205,8 +205,10 @@ class FontFormatExceptionTests {
 		Files.writeString(source, "wOF2");
 		Path output = directory.resolve("out.ttf");
 		Path java = Path.of(System.getProperty("java.home"), "bin", "java");
-		Process process = new ProcessBuilder(java.toString(), "-cp", System.getProperty("java.class.path"),
-				Convert.class.getName(), source.toString(), output.toString()).redirectErrorStream(true).start();
+		Path classes = Path.of(Convert.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+		Process process = new ProcessBuilder(java.toString(), "--module-path", classes.toString(), "--module",
+				"com.pembana.tools.font/" + Convert.class.getName(), source.toString(), output.toString())
+			.redirectErrorStream(true).start();
 		assertThat(process.waitFor(30, TimeUnit.SECONDS)).isTrue();
 		assertThat(process.exitValue()).isOne();
 		String diagnostic = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);

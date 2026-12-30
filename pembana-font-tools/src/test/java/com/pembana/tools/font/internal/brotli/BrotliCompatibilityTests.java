@@ -40,16 +40,16 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 class BrotliCompatibilityTests {
 
 	/** Directory containing the compressed samples referenced by the compatibility cases. */
-	private static final Path FIXTURES = Path.of("src/test/resources/fixtures/brotli");
+	private static final String FIXTURES = "src/test/resources/fixtures/brotli";
 
 
 	/** Match the upstream output for both standalone streams and unaligned slices with nonzero neighbors. */
 	@ParameterizedTest(name = "{0}")
-	@CsvFileSource(resources = "/fixtures/brotli/valid.csv")
+	@CsvFileSource(files = FIXTURES + "/valid.csv")
 	void decodesReferenceStream(String name, int size, String sha256, String input)
 			throws IOException, NoSuchAlgorithmException {
 
-		byte[] encoded = (input.endsWith(".br")) ? Files.readAllBytes(FIXTURES.resolve(input))
+		byte[] encoded = (input.endsWith(".br")) ? Files.readAllBytes(Path.of(FIXTURES, input))
 				: HexFormat.of().parseHex(input);
 		byte[] decoded = BrotliDecoder.decompress(encoded, 0, encoded.length, size);
 		byte[] digest = MessageDigest.getInstance("SHA-256").digest(decoded);
@@ -68,7 +68,7 @@ class BrotliCompatibilityTests {
 	 * and larger buffers so a short output buffer cannot mask acceptance.
 	 */
 	@ParameterizedTest(name = "{0}")
-	@CsvFileSource(resources = "/fixtures/brotli/invalid.csv")
+	@CsvFileSource(files = FIXTURES + "/invalid.csv")
 	void rejectsMalformedStream(String name, String hex) {
 		byte[] encoded = HexFormat.of().parseHex(hex);
 		for (int size = 0; size <= 64; size++) {
