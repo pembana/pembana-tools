@@ -149,10 +149,7 @@ final class Tables {
 	 * @return an independent array containing the table bytes
 	 */
 	byte[] copy(String tag) {
-		Bytes data = entry(tag);
-		byte[] bytes = new byte[data.length()];
-		data.copyTo(bytes, 0);
-		return bytes;
+		return entry(tag).copy();
 	}
 
 	/**

@@ -146,8 +146,9 @@ final class Glyf {
 		// Composite glyphs can reference the same accent or base many times. Cache only
 		// simple glyphs so recursion checks still apply to every compound glyph.
 		int slot = glyph & (CACHE_LIMIT - 1);
-		if (slot < this.simpleCache.length && this.cachedIds[slot] == glyph && this.simpleCache[slot] != null) {
-			return this.simpleCache[slot];
+		Points cached = (slot < this.simpleCache.length) ? this.simpleCache[slot] : null;
+		if (cached != null && this.cachedIds[slot] == glyph) {
+			return cached;
 		}
 		Bytes in = data(glyph);
 		if (in == null) {

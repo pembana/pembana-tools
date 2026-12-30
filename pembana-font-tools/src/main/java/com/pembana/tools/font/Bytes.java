@@ -21,6 +21,8 @@
 
 package com.pembana.tools.font;
 
+import java.util.Arrays;
+
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -305,11 +307,10 @@ final class Bytes {
 
 	/**
 	 * Copy the visible bytes so the caller can edit them independently.
-	 * @param target destination array
-	 * @param at index of the first byte to replace
+	 * @return an independent array containing this region
 	 */
-	void copyTo(byte[] target, int at) {
-		System.arraycopy(this.data, this.start, target, at, this.length);
+	byte[] copy() {
+		return Arrays.copyOfRange(this.data, this.start, this.start + this.length);
 	}
 
 }

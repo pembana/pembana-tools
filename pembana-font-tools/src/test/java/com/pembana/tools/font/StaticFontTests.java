@@ -19,6 +19,7 @@ package com.pembana.tools.font;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collections;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -87,6 +88,12 @@ class StaticFontTests {
 			.withMessage("Axes must not be null");
 		assertThatIllegalArgumentException().isThrownBy(() -> font.instantiate(Map.of(), null))
 			.withMessage("Advances must not be null");
+		assertThatIllegalArgumentException().isThrownBy(() -> new Axis(null, 0, 0, 1))
+			.withMessage("Tag must contain four characters");
+		assertThatIllegalArgumentException().isThrownBy(() -> font.instantiate(Collections.singletonMap(null, 400)))
+			.withMessage("Axis tag must not be null");
+		assertThatIllegalArgumentException().isThrownBy(() -> font.instantiate(Collections.singletonMap("wght", null)))
+			.withMessage("Axis value must not be null");
 	}
 
 }

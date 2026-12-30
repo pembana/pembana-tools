@@ -55,6 +55,12 @@ import org.jspecify.annotations.Nullable;
  */
 public final class StaticFont {
 
+	/** Argument name shared by byte array, stream and path validation. */
+	private static final String SOURCE_ARGUMENT = "Source";
+
+	/** Argument name used when validating explicit font loading limits. */
+	private static final String LIMITS_ARGUMENT = "Limits";
+
 	/** Decoded font tables shared by all conversions of this source. */
 	private final Tables tables;
 
@@ -70,8 +76,8 @@ public final class StaticFont {
 	 * @param snapshot whether to copy uncompressed input owned by the caller
 	 */
 	private StaticFont(byte[] source, FontLimits limits, boolean snapshot) {
-		requireArgument(source, "Source");
-		requireArgument(limits, "Limits").checkInput(source.length);
+		requireArgument(source, SOURCE_ARGUMENT);
+		requireArgument(limits, LIMITS_ARGUMENT).checkInput(source.length);
 		// Decoding WOFF2 already creates owned storage. Only SFNT views retain the input.
 		boolean woff2 = Woff2Utils.matches(source);
 		try {
@@ -147,8 +153,8 @@ public final class StaticFont {
 	 * @throws IllegalArgumentException if the source or limits are null or a limit is exceeded
 	 */
 	public static StaticFont prepare(InputStream source, FontLimits limits) throws IOException {
-		requireArgument(source, "Source");
-		int maxBytes = requireArgument(limits, "Limits").maxInputBytes();
+		requireArgument(source, SOURCE_ARGUMENT);
+		int maxBytes = requireArgument(limits, LIMITS_ARGUMENT).maxInputBytes();
 		byte[] data = source.readNBytes(maxBytes);
 		if (data.length == maxBytes && source.read() != -1) {
 			limits.checkInput((long) maxBytes + 1);
@@ -181,8 +187,8 @@ public final class StaticFont {
 	 * @throws IllegalArgumentException if the source or limits are null or a limit is exceeded
 	 */
 	public static StaticFont prepare(Path source, FontLimits limits) throws IOException {
-		requireArgument(source, "Source");
-		requireArgument(limits, "Limits").checkInput(Files.size(source));
+		requireArgument(source, SOURCE_ARGUMENT);
+		requireArgument(limits, LIMITS_ARGUMENT).checkInput(Files.size(source));
 		try (InputStream input = Files.newInputStream(source)) {
 			return prepare(input, limits);
 		}
@@ -296,7 +302,7 @@ public final class StaticFont {
 	 * @param name label for the error message
 	 * @return the same value once known to be non-null
 	 */
-	private static <T> T requireArgument(@Nullable T value, String name) {
+	static <T> T requireArgument(@Nullable T value, String name) {
 		if (value == null) {
 			throw new IllegalArgumentException(name + " must not be null");
 		}

@@ -21,6 +21,8 @@
 
 package com.pembana.tools.font;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * Describe a design axis in user coordinates.
  *
@@ -40,7 +42,7 @@ public record Axis(String tag, double min, double defaultValue, double max) {
 	 * @throws IllegalArgumentException for an invalid tag or range
 	 */
 	public Axis {
-		if (tag == null || tag.length() != 4) {
+		if (!isValidTag(tag)) {
 			throw new IllegalArgumentException("Tag must contain four characters");
 		}
 		if (!Double.isFinite(min) || !Double.isFinite(defaultValue) || !Double.isFinite(max) || min > defaultValue ||
@@ -48,4 +50,14 @@ public record Axis(String tag, double min, double defaultValue, double max) {
 			throw new IllegalArgumentException("Invalid range for axis " + tag);
 		}
 	}
+
+	/**
+	 * Check the tag even for callers without nullness analysis.
+	 * @param tag the supplied identifier
+	 * @return whether the identifier contains four characters
+	 */
+	private static boolean isValidTag(@Nullable String tag) {
+		return tag != null && tag.length() == 4;
+	}
+
 }

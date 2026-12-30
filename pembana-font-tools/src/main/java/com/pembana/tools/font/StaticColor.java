@@ -86,8 +86,7 @@ final class StaticColor {
 			if (data == null) {
 				continue;
 			}
-			byte[] copy = new byte[data.length()];
-			data.copyTo(copy, 0);
+			byte[] copy = data.copy();
 			if (tag.equals("COLR")) {
 				if (data.u16(0) > 1) {
 					throw data.invalid(0, "Unsupported COLR version");

@@ -52,9 +52,7 @@ abstract class StaticHintingUtils {
 			if (in == null) {
 				continue;
 			}
-			byte[] copy = new byte[in.length()];
-			in.copyTo(copy, 0);
-			out.put(tag, copy);
+			out.put(tag, in.copy());
 		}
 
 		Bytes cvar = source.get("cvar");

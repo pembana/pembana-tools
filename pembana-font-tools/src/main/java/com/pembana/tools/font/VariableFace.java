@@ -113,17 +113,13 @@ final class VariableFace {
 	static Map<String, Double> validatedValues(List<Axis> axes, Map<String, ? extends Number> requested) {
 		Map<String, Double> coordinates = new TreeMap<>();
 		for (Map.Entry<String, ? extends Number> entry : requested.entrySet()) {
-			if (entry.getKey() == null) {
-				throw new IllegalArgumentException("Axis tag must not be null");
-			}
-			if (entry.getValue() == null) {
-				throw new IllegalArgumentException("Axis value must not be null");
-			}
+			String tag = StaticFont.requireArgument(entry.getKey(), "Axis tag");
+			Number coordinate = StaticFont.requireArgument(entry.getValue(), "Axis value");
 			Axis axis = axes.stream()
-				.filter((valueAxis) -> valueAxis.tag().equals(entry.getKey()))
+				.filter((valueAxis) -> valueAxis.tag().equals(tag))
 				.findFirst()
-				.orElseThrow(() -> new IllegalArgumentException("Unknown axis " + entry.getKey()));
-			double value = entry.getValue().doubleValue();
+				.orElseThrow(() -> new IllegalArgumentException("Unknown axis " + tag));
+			double value = coordinate.doubleValue();
 			if (!Double.isFinite(value) || value < axis.min() || value > axis.max()) {
 				throw new IllegalArgumentException("Invalid value for " + axis.tag());
 			}

@@ -163,7 +163,8 @@ abstract class Woff2Utils {
 			if (version == 0 && tag.equals("glyf")) {
 				this.outlines = true;
 			}
-			else if (version == 0 && tag.equals("loca")) {
+			else if (version == 0) {
+				// Only transformed loca remains after handling unchanged tables and glyf.
 				if (!this.outlines || in.base128() != 0) {
 					throw new FontDataException("loca", -1, "Invalid transformed loca entry");
 				}

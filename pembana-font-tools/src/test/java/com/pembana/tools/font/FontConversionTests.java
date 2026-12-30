@@ -85,19 +85,17 @@ class FontConversionTests {
 		assertThat(color.u16(0)).isOne();
 		assertThat(color.u32(26)).isZero();
 		assertThat(color.u32(30)).isZero();
-		// U+F0C04 has glyph ID 15 and uses the CLXI axis for its left clip edge.
-		assertThat(clipLeft(standard.need("COLR"), 15)).isEqualTo(250);
-		assertThat(clipLeft(color, 15)).isEqualTo(300);
+		assertThat(clipLeft(standard.need("COLR"))).isEqualTo(250);
+		assertThat(clipLeft(color)).isEqualTo(300);
 	}
 
 	/**
-	 * Locate the rectangle that clips a color glyph and check that it no longer depends on
-	 * variable settings.
+	 * Check the static clip box for U+F0C04, whose left edge varies with the CLXI axis.
 	 * @param color exported color table
-	 * @param glyph glyph index to find
 	 * @return horizontal position of the rectangle's left edge
 	 */
-	private static int clipLeft(Bytes color, int glyph) {
+	private static int clipLeft(Bytes color) {
+		int glyph = 15;
 		Bytes clips = color.requiredRef32(22);
 		for (int i = 0; i < clips.u32(1); i++) {
 			int clipOffset = 5 + 7 * i;

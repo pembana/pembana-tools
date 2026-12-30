@@ -204,19 +204,37 @@ class FontFormatExceptionTests {
 		Path source = directory.resolve("invalid.woff2");
 		Files.writeString(source, "wOF2");
 		Path output = directory.resolve("out.ttf");
+		Path log = directory.resolve("cli.log");
 		Path java = Path.of(System.getProperty("java.home"), "bin", "java");
 		Path classes = Path.of(Convert.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-		Process process = new ProcessBuilder(java.toString(), "--module-path", classes.toString(), "--module",
+		ProcessBuilder cli = new ProcessBuilder(java.toString(), "--module-path", classes.toString(), "--module",
 				"com.pembana.tools.font/" + Convert.class.getName(), source.toString(), output.toString())
-			.redirectErrorStream(true).start();
-		assertThat(process.waitFor(30, TimeUnit.SECONDS)).isTrue();
-		assertThat(process.exitValue()).isOne();
-		String diagnostic = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-		assertThat(diagnostic).contains("invalid.woff2", "WOFF2", "byte 4")
+			.redirectErrorStream(true)
+			.redirectOutput(log.toFile());
+		assertThat(awaitExit(cli.start())).isOne();
+		assertThat(Files.readString(log)).contains("invalid.woff2", "WOFF2", "byte 4")
 			.doesNotContain("Exception in thread", "Caused by:", "wOF2");
 		assertThat(output).doesNotExist();
 		assertThatThrownBy(() -> Convert.main(new String[] { directory.resolve("missing").toString(), output.toString() }))
 			.isInstanceOf(NoSuchFileException.class);
+	}
+
+	/**
+	 * Stop the child JVM if the test times out or is interrupted.
+	 * @param process the running CLI
+	 * @return the exit code
+	 * @throws InterruptedException if the test is interrupted
+	 */
+	private static int awaitExit(Process process) throws InterruptedException {
+		try {
+			assertThat(process.waitFor(30, TimeUnit.SECONDS)).as("CLI exited within 30 seconds").isTrue();
+			return process.exitValue();
+		}
+		finally {
+			if (process.isAlive()) {
+				process.destroyForcibly();
+			}
+		}
 	}
 
 	/**

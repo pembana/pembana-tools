@@ -100,11 +100,14 @@ final class BrotliData {
 			"\u0002\u0002\u0002\u0002\u0002\u0002\u0002\u0002\u0002\u0002\u0002\u0002" +
 			"\u0002\u0002\u0002\u0002\u0002\u0002\u0002\u0002\u0002\u0002\u0002";
 
+	/** A non-breaking space encoded as two UTF-8 bytes (C2 A0), one byte per character. */
+	private static final String NON_BREAKING_SPACE = "\302\240";
+
 	/** Short pieces of text that the decoder can add before or after a dictionary word. */
 	static final String[] AFFIXES = { " ", ", ", " of the ", " of ", "s ", ".", " and ", " in ", "\"", " to ", "\">",
 			"\n", ". ", "]", " for ", " a ", " that ", "'", " with ", " from ", " by ", "(", ". The ", " on ", " as ",
 			" is ", "ing ", "\n\t", ":", "ed ", "=\"", " at ", "ly ", ",", "='", ".com/", ". This ", " not ", "er ",
-			"al ", "ful ", "ive ", "less ", "est ", "ize ", "\u00c2\u00a0", "ous ", " the ", "e ", "" };
+			"al ", "ful ", "ive ", "less ", "est ", "ize ", NON_BREAKING_SPACE, "ous ", " the ", "e ", "" };
 
 
 	/** Keep the shared lookup tables together without creating a copy per decoder. */

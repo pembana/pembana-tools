@@ -24,6 +24,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Map;
 
+import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -154,6 +155,7 @@ class FontSourceTests {
 	 *
 	 * @author Gunnar Hillert
 	 */
+	@NullMarked
 	private static final class ShortReadStream extends InputStream {
 
 		private final byte[] data;
