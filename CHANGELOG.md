@@ -1,55 +1,79 @@
-# Changelog
+# Pembana™ Tools changelog
 
 ## Unreleased
 
-The first milestone of **Pembana Font Tools** converts trusted variable WOFF2,
-TTF and OTF fonts into static TTF or OTF files in pure Java. For example, you
-can export regular and bold faces from one font for use in a PDF.
+The first milestone of Pembana™ Tools introduces **Pembana Font Tools**, a pure
+Java library and CLI that convert variable WOFF2, TTF and OTF fonts into static
+TTF or OTF files. You can export regular and bold faces from one font for a PDF.
 
-Use Java 21 or later and add
-[`com.pembana.tools:pembana-font-tools:1.0.0-M1`](https://central.sonatype.com/artifact/com.pembana.tools/pembana-font-tools/1.0.0-M1)
-to your project, or try the [command line](pembana-font-tools/README.md#command-line).
-The public API may change before `1.0.0`. We welcome
-[feedback on M1](https://github.com/pembana/pembana-tools/issues).
+### ⚠️ Before You Start
 
-### Working with fonts
+- Use Java 21 or later and add
+  [`com.pembana.tools:pembana-font-tools:1.0.0-M1`](https://central.sonatype.com/artifact/com.pembana.tools/pembana-font-tools/1.0.0-M1)
+  from Maven Central.
+  The JAR works on the classpath and as the Java module `com.pembana.tools.font`.
+  Only `java.base` is required at runtime. [Module setup](pembana-font-tools/README.md#use-the-java-module)
+- Use trusted, single-face fonts. The default limits allow 64 MiB of input and
+  128 MiB of decoded data. [Loading limits](pembana-font-tools/README.md#limit-font-loading)
+- The public API may change before `1.0.0`. If you used the standalone prototype,
+  change imports from `fontinstance` to `com.pembana.tools.font`.
+  [Share feedback on M1](https://github.com/pembana/pembana-tools/issues)
 
-- [Prepare a font once](pembana-font-tools/README.md#export-a-face) with
-  `StaticFont.prepare` and reuse it across threads. Export a bold face with
-  `font.style().weight(FontWeight.BOLD).build()` or pass a coordinate map to
-  `instantiate`.
-- Discover [variation axes](pembana-font-tools/README.md#variation-axes) with
-  `getAxes()`. Use `AxisTags` for standard tags and `StyleBuilder.axis` for
-  custom settings.
-- [Load a font from a `Path` or `InputStream`](pembana-font-tools/README.md#load-a-file-or-classpath-resource).
-  Font Tools closes files it opens and leaves caller-provided streams open.
-- [Configure loading limits](pembana-font-tools/README.md#limit-font-loading)
-  for the Java API or CLI. The defaults allow 64 MiB of input and 128 MiB of
-  decoded data.
-- [`FontFormatException`](pembana-font-tools/README.md#handle-invalid-fonts)
-  identifies the stage that failed and reports the font table and byte offset
-  when available. Existing `IllegalArgumentException` handlers still work.
-- Use the JAR on the classpath or as the [Java module](pembana-font-tools/README.md#use-the-java-module)
-  `com.pembana.tools.font`. Only `java.base` is required at runtime.
+### ⭐ New Features
 
-### Fixed
+- Prepare a font once with `StaticFont.prepare` and reuse it across threads.
+  Load from a byte array, `Path` or `InputStream`. Font Tools closes files it
+  opens and leaves caller-provided streams open.
+  [80871b0](https://github.com/pembana/pembana-tools/commit/80871b0)
+- Export a bold face with `font.style().weight(FontWeight.BOLD).build()`.
+  Discover supported axes with `getAxes()`, use `AxisTags` for standard tags,
+  or set a custom axis with `.axis(tag, value)`.
+  [dc98516](https://github.com/pembana/pembana-tools/commit/dc98516)
+- Set byte limits with `FontLimits` in Java or use `--max-input-bytes` and
+  `--max-decoded-bytes` on the command line.
+  [209c5d8](https://github.com/pembana/pembana-tools/commit/209c5d8)
+- Catch `FontFormatException` to identify the stage that failed and, when
+  available, the table and byte offset. Existing `IllegalArgumentException`
+  handlers still work. [e143ae3](https://github.com/pembana/pembana-tools/commit/e143ae3)
 
-- Font preparation rejects duplicate variation axes and incomplete axis or
-  named instance records. Export reports inconsistent glyph counts, truncated
-  metrics and invalid variation data with the affected table and byte offset.
-- The TrueType reader rejects repeated contour endpoints and excess flag,
-  point or delta counts that could previously produce an incorrect outline.
-- WOFF2 fonts with transformed horizontal metrics now load when glyph outlines
-  and offsets are stored in their original form.
-- The WOFF2 reader rejects unsupported transform versions, inconsistent glyph
-  offset tables and malformed transformed horizontal metrics.
-- Brotli decoding rejects redundant length encodings and trailing bytes inside
-  the declared compressed stream. Bytes outside that range remain unaffected.
+### 🐞 Bug Fixes
 
-### Compatibility checks
+- Reject duplicate axes, incomplete axis and named instance records, inconsistent
+  glyph counts and truncated metrics. The TrueType reader also rejects repeated
+  contour endpoints and excess flag, point or delta counts.
+  [2f53874](https://github.com/pembana/pembana-tools/commit/2f53874)
+- Load WOFF2 fonts with transformed horizontal metrics even when the outlines and
+  offsets retain their original encoding. Reject unsupported transforms,
+  inconsistent glyph offsets and malformed horizontal metrics.
+  [WOFF2 tests](pembana-font-tools/src/test/java/com/pembana/tools/font/FontInputTests.java)
+- Reject redundant Brotli length encodings and trailing bytes inside the declared
+  compressed stream. Bytes outside that range remain unaffected.
+  [Brotli tests](pembana-font-tools/src/test/java/com/pembana/tools/font/internal/brotli/BrotliDecoderTests.java)
 
-- [Offline FontTools comparisons](pembana-font-tools/src/test/resources/fixtures/instances/README.md)
-  check glyph mappings, outline bounds and horizontal metrics for TrueType and
-  CFF2 sources, including simultaneous changes in weight and width.
-- The Brotli decoder runs against 97 offline reference cases. CI also compares
-  generated streams with Google's Java decoder.
+### 📔 Documentation
+
+- [Export a face](pembana-font-tools/README.md#export-a-face) with the fluent
+  builder or [use a coordinate map](pembana-font-tools/README.md#use-a-coordinate-map)
+  with `instantiate`. See the [standard variation axes](pembana-font-tools/README.md#variation-axes).
+- [Load files and classpath resources](pembana-font-tools/README.md#load-a-file-or-classpath-resource),
+  [handle invalid fonts](pembana-font-tools/README.md#handle-invalid-fonts)
+  or [run the CLI](pembana-font-tools/README.md#command-line).
+- Review [supported formats and limitations](pembana-font-tools/README.md#supported-data-and-limitations)
+  and the [release guide](docs/releasing.md).
+
+### 🔨 Compatibility Checks
+
+- Tests on JDK 21 and 25 compare glyph mappings, bounds and horizontal metrics
+  against FontTools at 15 positions across three fonts, each with two advance
+  width policies.
+  [Reference comparisons](pembana-font-tools/src/test/resources/fixtures/instances/README.md)
+- The Brotli suite covers 97 offline cases. CI also compares 240 generated
+  streams with Google's Java decoder.
+  [Decoder comparisons](pembana-font-tools/src/test/brotli/README.md#compare-decoded-bytes)
+
+### ❤️ Contributors
+
+- [Gunnar Hillert](https://github.com/ghillert)
+
+Font Tools includes code adapted from Max Völkel’s Calpano/font-engine.
+[Source credits](pembana-font-tools/README.md#author-and-source-origins)

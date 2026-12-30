@@ -45,8 +45,19 @@ can also use [repository secrets](https://docs.github.com/en/actions/reference/s
 ## Run a publication
 
 For a release, curate the single `## Unreleased` section in
-[CHANGELOG.md](../CHANGELOG.md) on `main`. Include at least one change.
-The workflow generates the GitHub release notes from this section.
+[CHANGELOG.md](../CHANGELOG.md) on `main`. Start with a short overview, then
+group changes under `###` headings as in
+[Pembana Search M2](https://github.com/pembana/pembana-search/releases/tag/v1.0.0-M2).
+Include at least one change. Use only relevant sections, link changes to
+commits or documentation and credit contributors.
+
+The shared action promotes `###` headings to `##` in the GitHub release notes.
+Use repository-relative paths such as `pembana-font-tools/README.md#export-a-face`
+for guides so the links point to the release tag. Use absolute URLs for commits
+and profiles. The action appends **Full changelog** automatically, linking to
+the tagged changelog for the first release and a tag comparison thereafter.
+Review the rendered notes in the **Prepare publication** job summary during
+the dry run.
 
 Open **Actions → Maven publication → Run workflow**, select **main** and
 leave **dry-run** checked. For a project currently at `1.0.0-SNAPSHOT`, use
