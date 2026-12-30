@@ -1,6 +1,6 @@
 # Pembana™ Tools changelog
 
-## Unreleased
+## 1.0.0-M1
 
 The first milestone of Pembana™ Tools introduces **Pembana Font Tools**, a pure
 Java library and CLI that convert variable WOFF2, TTF and OTF fonts into static
