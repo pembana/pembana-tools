@@ -4,6 +4,9 @@
 
 ### Added
 
+- [Offline FontTools comparisons](pembana-font-tools/src/test/resources/fixtures/instances/README.md)
+  check glyph mappings, outline bounds and horizontal metrics for TrueType and
+  CFF2 sources, including simultaneous changes in weight and width.
 - Pembana Font Tools now ships as the [Java module](pembana-font-tools/README.md#use-the-java-module)
   `com.pembana.tools.font`. It keeps the existing module name and exports only
   the public font package.

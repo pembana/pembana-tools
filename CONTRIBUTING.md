@@ -22,6 +22,10 @@ generate regular, bold, italic and bold italic Figtree faces from the bundled
 WOFF2 files. They reopen each PDF to check the embedded TrueType font, Unicode
 text and glyph widths. OpenPDF is a test dependency only.
 
+The [FontTools reference comparisons](pembana-font-tools/src/test/resources/fixtures/instances/README.md)
+check exported glyph mappings, bounds and horizontal metrics offline. Python is
+needed only to regenerate the reference data when the fixtures change.
+
 The [Brotli compatibility suite](pembana-font-tools/src/test/resources/fixtures/brotli/README.md)
 runs 97 reference cases offline. See the [Brotli decoder tools](pembana-font-tools/src/test/brotli/README.md)
 to reproduce the CI comparison with Google's Java decoder or measure decoding
