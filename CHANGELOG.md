@@ -34,6 +34,11 @@ The public API may change before `1.0.0`. We welcome
 
 ### Fixed
 
+- Font preparation rejects duplicate variation axes and incomplete axis or
+  named instance records. Export reports inconsistent glyph counts, truncated
+  metrics and invalid variation data with the affected table and byte offset.
+- The TrueType reader rejects repeated contour endpoints and excess flag,
+  point or delta counts that could previously produce an incorrect outline.
 - WOFF2 fonts with transformed horizontal metrics now load when glyph outlines
   and offsets are stored in their original form.
 - The WOFF2 reader rejects unsupported transform versions, inconsistent glyph

@@ -21,13 +21,17 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,6 +52,37 @@ class FontFormatExceptionTests {
 
 	private static final String CFF2 = "font-engine/postscript-variable.otf";
 
+
+	/** Reject the last partial directory entry before trying to follow any table offsets. */
+	@ParameterizedTest
+	@ValueSource(strings = { TRUE_TYPE, CFF2 })
+	void rejectsTruncatedSfntDirectory(String fixture) throws Exception {
+		byte[] source = Files.readAllBytes(FIXTURES.resolve(fixture));
+		int directoryEnd = 12 + 16 * new Bytes(source).u16(4);
+		for (FontFormatException ex : loadingFailures(Arrays.copyOf(source, directoryEnd - 1))) {
+			assertThat(ex.getStage()).isEqualTo(FontFormatException.Stage.SFNT);
+			assertThat(ex.getTableTag()).isNull();
+			assertThat(ex.getByteOffset()).isEqualTo(12);
+		}
+	}
+
+	/** Keep the declared length correct so the reader must detect the missing field itself. */
+	@ParameterizedTest
+	@CsvSource({ "4, 4", "11, 10", "13, 12", "15, 14", "19, 18", "23, 22", "47, 24", "48, 48" })
+	void rejectsIncompleteWoff2HeadersAndDirectories(int length, int offset) throws Exception {
+		byte[] source = Arrays.copyOf(Files.readAllBytes(FIXTURES.resolve("seedling.woff2")), length);
+		if (length >= 12) {
+			ByteBuffer.wrap(source).putInt(8, length);
+		}
+		if (length >= 24) {
+			ByteBuffer.wrap(source).putInt(20, 0);
+		}
+		for (FontFormatException ex : loadingFailures(source)) {
+			assertThat(ex.getStage()).isEqualTo(FontFormatException.Stage.WOFF2);
+			assertThat(ex.getTableTag()).isNull();
+			assertThat(ex.getByteOffset()).isEqualTo(offset);
+		}
+	}
 
 	/** The WOFF2 length field is at byte eight of the file, outside any table. */
 	@Test
@@ -93,6 +128,42 @@ class FontFormatExceptionTests {
 		}
 	}
 
+	/** Reject unsupported versions, overlapping records and arrays extending past the table. */
+	@ParameterizedTest
+	@CsvSource({ "0, 2", "4, 12", "8, 65535", "10, 0", "10, 19", "12, 1" })
+	void rejectsMalformedAxisDirectory(int field, int value) throws Exception {
+		byte[] source = Files.readAllBytes(FIXTURES.resolve(TRUE_TYPE));
+		table(source, "fvar").putShort(field, (short) value);
+		checkAxisFailures(source, field);
+	}
+
+	/** Named instances must have room for all their coordinates after the axis array. */
+	@Test
+	void rejectsUndersizedInstanceRecords() throws Exception {
+		byte[] source = Files.readAllBytes(FIXTURES.resolve(CFF2));
+		table(source, "fvar").putShort(14, (short) 7);
+		checkAxisFailures(source, 14);
+	}
+
+	/** The flags and name identifier are part of each axis record even when unused. */
+	@Test
+	void rejectsPartialAxisRecord() throws Exception {
+		byte[] source = Files.readAllBytes(FIXTURES.resolve(TRUE_TYPE));
+		ByteBuffer.wrap(source).putInt(directoryEntryOffset(source, "fvar") + 12, 32);
+		checkAxisFailures(source, 8);
+	}
+
+	/** The map exposed by getAxes must never hide a second axis with the same tag. */
+	@Test
+	void rejectsDuplicateAxisTags() throws Exception {
+		byte[] source = Files.readAllBytes(FIXTURES.resolve("instances/OpenSans-subset.ttf"));
+		ByteBuffer axes = table(source, "fvar");
+		int first = axes.getShort(4);
+		int second = first + axes.getShort(10);
+		axes.putInt(second, axes.getInt(first));
+		checkAxisFailures(source, second);
+	}
+
 	/** Existing argument handlers still catch a format error from an unsupported container. */
 	@Test
 	void preservesCompatibilityWithoutDumpingFontBytes() {
@@ -103,6 +174,83 @@ class FontFormatExceptionTests {
 		assertThat(ex.getStage()).isEqualTo(FontFormatException.Stage.SFNT);
 		assertThat(ex.getByteOffset()).isZero();
 		assertThat(ex.getTableTag()).isNull();
+	}
+
+	/** A glyph needs a valid location format and a metric in each declared direction. */
+	@ParameterizedTest
+	@CsvSource({ "head, 50, 2", "head, 50, -1", "maxp, 4, 0", "hhea, 34, 6", "vhea, 34, 6" })
+	void rejectsInconsistentGlyphHeaders(String tag, int field, int value) throws Exception {
+		byte[] source = Files.readAllBytes(FIXTURES.resolve(TRUE_TYPE));
+		table(source, tag).putShort(field, (short) value);
+		checkExportFailures(source, tag, field);
+	}
+
+	/** Reject a missing final bearing even when only part of the last word is absent. */
+	@ParameterizedTest
+	@CsvSource({ "hmtx, 10", "hmtx, 11", "vmtx, 10", "vmtx, 11" })
+	void rejectsTruncatedBearings(String tag, int length) throws Exception {
+		byte[] source = Files.readAllBytes(FIXTURES.resolve(TRUE_TYPE));
+		ByteBuffer.wrap(source).putInt(directoryEntryOffset(source, tag) + 12, length);
+		checkExportFailures(source, tag, length);
+	}
+
+	/** Check the entire segment map even when exporting the default face. */
+	@ParameterizedTest
+	@CsvSource({ "6, 0", "6, 2", "8, 1", "8, 9" })
+	void rejectsInconsistentAxisMaps(int field, int value) throws Exception {
+		byte[] source = Files.readAllBytes(FIXTURES.resolve(CFF2));
+		table(source, "avar").putShort(field, (short) value);
+		checkExportFailures(source, "avar", field);
+	}
+
+	/** Exercise the variation reader at a non-default weight, including the first shared tuple. */
+	@ParameterizedTest
+	@CsvSource({ "0, 2", "4, 2", "12, 4", "24, 6", "30, 36", "40, 1" })
+	void rejectsInvalidGlyphVariations(int field, int value) throws Exception {
+		byte[] source = Files.readAllBytes(FIXTURES.resolve(TRUE_TYPE));
+		table(source, "gvar").putShort(field, (short) value);
+		checkExportFailures(source, "gvar", field, Map.of(AxisTags.WEIGHT, 700));
+	}
+
+	/** A shared tuple or glyph variation array must fit after the offset directory. */
+	@ParameterizedTest
+	@CsvSource({ "8, 30", "8, 103", "16, 30", "16, 105" })
+	void rejectsInvalidVariationArrayOffsets(int field, int value) throws Exception {
+		byte[] source = Files.readAllBytes(FIXTURES.resolve(TRUE_TYPE));
+		table(source, "gvar").putInt(field, value);
+		checkExportFailures(source, "gvar", field, Map.of(AxisTags.WEIGHT, 700));
+	}
+
+	/** Glyph zero has four phantom points. Its shared point list and deltas occupy six bytes. */
+	@ParameterizedTest
+	@CsvSource({ "3, 010100800000, 43", "3, 010004800000, 44", "5, 008481010c04, 43", "5, 008381020c04, 45" })
+	void rejectsInvalidPackedVariations(int size, String data, int offset) throws Exception {
+		byte[] source = Files.readAllBytes(FIXTURES.resolve(TRUE_TYPE));
+		ByteBuffer gvar = table(source, "gvar");
+		gvar.putShort(38, (short) size);
+		gvar.put(42, HexFormat.of().parseHex(data));
+		checkExportFailures(source, "gvar", offset, Map.of(AxisTags.WEIGHT, 700));
+	}
+
+	/** Four points need one flag and at most three additional copies. */
+	@Test
+	void rejectsExcessGlyphFlags() throws Exception {
+		byte[] source = Files.readAllBytes(FIXTURES.resolve(TRUE_TYPE));
+		ByteBuffer glyf = table(source, "glyf");
+		glyf.put(14, (byte) 0x39).put(15, (byte) 3);
+		assertThat(StaticFont.prepare(source).style().build()).isNotEmpty();
+		glyf.put(15, (byte) 4);
+		checkExportFailures(source, "glyf", 15);
+	}
+
+	/** A second contour cannot end on the same point as its predecessor. */
+	@Test
+	void rejectsRepeatedContourEndpoints() throws Exception {
+		byte[] source = Files.readAllBytes(FIXTURES.resolve(TRUE_TYPE));
+		ByteBuffer glyf = table(source, "glyf");
+		glyf.putShort(0, (short) 2).putShort(12, (short) 3).putShort(14, (short) 0);
+		glyf.put(16, (byte) 0x39).put(17, (byte) 3);
+		checkExportFailures(source, "glyf", 12);
 	}
 
 	/** A short loca entry can point beyond the end of the TrueType glyph data. */
@@ -243,8 +391,24 @@ class FontFormatExceptionTests {
 	 * @return failures from preparation and one-shot conversion
 	 */
 	private static List<FontFormatException> loadingFailures(byte[] source) {
-		return List.of(catchThrowableOfType(FontFormatException.class, () -> StaticFont.prepare(source)),
-				catchThrowableOfType(FontFormatException.class, () -> StaticFont.instantiate(source, Map.of())));
+		return List.of(formatFailure(() -> StaticFont.prepare(source)),
+				formatFailure(() -> StaticFont.instantiate(source, Map.of())));
+	}
+
+	/** Fail at the operation that unexpectedly accepted the malformed font. */
+	private static FontFormatException formatFailure(ThrowingCallable operation) {
+		FontFormatException failure = catchThrowableOfType(FontFormatException.class, operation);
+		assertThat(failure).as("Expected rejection of malformed font data").isNotNull();
+		return failure;
+	}
+
+	/** Check that axis errors are detected while preparing either type of conversion. */
+	private static void checkAxisFailures(byte[] source, int offset) {
+		for (FontFormatException ex : loadingFailures(source)) {
+			assertThat(ex.getStage()).isEqualTo(FontFormatException.Stage.VARIATIONS);
+			assertThat(ex.getTableTag()).isEqualTo("fvar");
+			assertThat(ex.getByteOffset()).isEqualTo(offset);
+		}
 	}
 
 	/**
@@ -254,15 +418,28 @@ class FontFormatExceptionTests {
 	 * @param offset expected position within that table
 	 */
 	private static void checkExportFailures(byte[] source, String tag, int offset) {
+		checkExportFailures(source, tag, offset, Map.of());
+	}
+
+	/** Use the same coordinates on all three export paths, including non-default variations. */
+	private static void checkExportFailures(byte[] source, String tag, int offset, Map<String, Integer> axes) {
 		StaticFont font = StaticFont.prepare(source);
-		for (FontFormatException ex : List.of(catchThrowableOfType(FontFormatException.class, font.style()::build),
-				catchThrowableOfType(FontFormatException.class, () -> font.instantiate(Map.of())),
-				catchThrowableOfType(FontFormatException.class, () -> StaticFont.instantiate(source, Map.of())))) {
+		StaticFont.StyleBuilder style = font.style();
+		axes.forEach(style::axis);
+		for (FontFormatException ex : List.of(formatFailure(style::build), formatFailure(() -> font.instantiate(axes)),
+				formatFailure(() -> StaticFont.instantiate(source, axes)))) {
 			assertThat(ex.getStage()).isEqualTo(FontFormatException.Stage.INSTANTIATION);
 			assertThat(ex.getTableTag()).isEqualTo(tag);
 			assertThat(ex.getByteOffset()).isEqualTo(offset);
 			assertThat(ex).hasMessageContaining(tag).hasCauseInstanceOf(IllegalArgumentException.class);
 		}
+	}
+
+	/** Limit fixture edits to a single uncompressed table and use table-relative offsets. */
+	private static ByteBuffer table(byte[] source, String tag) {
+		ByteBuffer data = ByteBuffer.wrap(source);
+		int entry = directoryEntryOffset(source, tag);
+		return data.slice(data.getInt(entry + 8), data.getInt(entry + 12));
 	}
 
 	/**

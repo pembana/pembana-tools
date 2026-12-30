@@ -201,7 +201,7 @@ final class Glyf {
 		int previous = -1;
 		for (int i = 0; i < contours; i++) {
 			outline.ends[i] = in.u16(HEADER_SIZE + 2 * i);
-			if (outline.ends[i] < previous || outline.ends[i] >= n) {
+			if (outline.ends[i] <= previous || outline.ends[i] >= n) {
 				throw in.invalid(HEADER_SIZE + 2 * i, "contours of glyph " + glyph + " are broken");
 			}
 			previous = outline.ends[i];
@@ -216,7 +216,10 @@ final class Glyf {
 		while (point < n) {
 			int flag = in.u8(at++);
 			int repeat = ((flag & 8) == 0) ? 0 : in.u8(at++);
-			for (int r = 0; r <= repeat && point < n; r++) {
+			if (repeat >= n - point) {
+				throw in.invalid(at - 1, "Flag repeat exceeds glyph point count");
+			}
+			for (int r = 0; r <= repeat; r++) {
 				outline.on[point] = (flag & 1) != 0;
 				flags[point++] = flag;
 			}

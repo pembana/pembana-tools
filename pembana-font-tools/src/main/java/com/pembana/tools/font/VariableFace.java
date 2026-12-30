@@ -86,16 +86,26 @@ final class VariableFace {
 		this.values = requested;
 		double[] at = VariationUtils.normalized(axes, tables.get("avar"), this.values);
 		this.normalized = (at.length == 0) ? new double[axes.size()] : at;
-		this.metrics = new Metrics(tables.need("hhea"), tables.need("hmtx"), tables.need("maxp").u16(4));
-		this.vertical = Metrics.heights(tables, this.metrics.glyphCount());
+		Bytes maxp = tables.need("maxp");
+		int glyphCount = maxp.u16(4);
+		if (glyphCount == 0) {
+			throw maxp.invalid(4, "Expected at least one glyph");
+		}
+		this.metrics = new Metrics(tables.need("hhea"), tables.need("hmtx"), glyphCount);
+		this.vertical = Metrics.heights(tables, glyphCount);
 		this.heights = metricVariations(tables, "VVAR", at);
-		Gvar changes = (at.length > 0 && tables.has("gvar")) ? new Gvar(tables.need("gvar"), at) : null;
 		if (tables.has("CFF2")) {
 			this.outlines = null;
 		}
 		else {
-			this.outlines = new Glyf(tables.entry("glyf"), tables.need("loca"),
-					tables.need("head").u16(50) != 0, this.metrics, this.vertical, changes);
+			Bytes head = tables.need("head");
+			int format = head.u16(50);
+			if (format > 1) {
+				throw head.invalid(50, "Invalid glyph location format");
+			}
+			Gvar changes = (at.length > 0 && tables.has("gvar")) ? new Gvar(tables.need("gvar"), at, glyphCount) : null;
+			this.outlines = new Glyf(tables.entry("glyf"), tables.need("loca"), format == 1,
+					this.metrics, this.vertical, changes);
 		}
 		this.widths = metricVariations(tables, "HVAR", at);
 		Bytes mvar = tables.get("MVAR");

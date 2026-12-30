@@ -48,7 +48,7 @@ final class Metrics {
 
 
 	/**
-	 * Read the spacing header and check that at least one complete record is available.
+	 * Check the full metrics and the trailing bearings for glyphs that share the last advance.
 	 * @param hhea horizontal or vertical spacing header
 	 * @param hmtx matching spacing records
 	 * @param glyphCount number of glyphs in the font
@@ -58,11 +58,14 @@ final class Metrics {
 		if (count == 0) {
 			throw hhea.invalid(34, "Expected at least one metric");
 		}
-		if (hmtx.length() < 4) {
-			throw hmtx.invalid(0, "Incomplete metric record");
+		if (count > glyphCount) {
+			throw hhea.invalid(34, "More full metrics than glyphs");
+		}
+		if (hmtx.length() < 4 * count + 2 * (glyphCount - count)) {
+			throw hmtx.invalid(hmtx.length(), "Truncated glyph metrics");
 		}
 		this.hmtx = hmtx;
-		this.full = Math.min(count, hmtx.length() / 4);
+		this.full = count;
 		this.glyphCount = glyphCount;
 	}
 
@@ -103,7 +106,7 @@ final class Metrics {
 	 */
 	int leftBearing(int glyph) {
 		int at = (glyph < this.full) ? 4 * glyph + 2 : 4 * this.full + 2 * (glyph - this.full);
-		return (at + 2 > this.hmtx.length()) ? 0 : this.hmtx.i16(at);
+		return this.hmtx.i16(at);
 	}
 
 }

@@ -22,8 +22,10 @@
 package com.pembana.tools.font;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
@@ -52,13 +54,40 @@ abstract class VariationUtils {
 	 * @return axes in the order used by variation data
 	 */
 	static List<Axis> axes(Bytes fvar) {
-		List<Axis> axes = new ArrayList<>();
+		if (fvar.u16(0) != 1) {
+			throw fvar.invalid(0, "Unsupported fvar version");
+		}
 		int start = fvar.u16(4);
 		int n = fvar.u16(8);
 		int size = fvar.u16(10);
+		int instances = fvar.u16(12);
+		int instanceSize = fvar.u16(14);
+		if (start < 16 || start > fvar.length()) {
+			throw fvar.invalid(4, "Invalid axis array offset");
+		}
+		if (size < 20) {
+			throw fvar.invalid(10, "Incomplete axis record");
+		}
+		// The instance records follow the axes. Check both arrays before reading either.
+		long end = start + (long) n * size;
+		if (end > fvar.length()) {
+			throw fvar.invalid(8, "Truncated axis array");
+		}
+		if (instances > 0 && instanceSize < 4 + 4 * n) {
+			throw fvar.invalid(14, "Incomplete instance record");
+		}
+		if (end + (long) instances * instanceSize > fvar.length()) {
+			throw fvar.invalid(12, "Truncated instance array");
+		}
+		List<Axis> axes = new ArrayList<>(n);
+		Set<String> tags = new HashSet<>();
 		for (int i = 0; i < n; i++) {
 			int at = start + i * size;
-			axes.add(new Axis(fvar.tag(at), fvar.fixed(at + 4), fvar.fixed(at + 8), fvar.fixed(at + 12)));
+			String tag = fvar.tag(at);
+			if (!tags.add(tag)) {
+				throw fvar.invalid(at, "Duplicate axis " + tag);
+			}
+			axes.add(new Axis(tag, fvar.fixed(at + 4), fvar.fixed(at + 8), fvar.fixed(at + 12)));
 		}
 		return axes;
 	}
@@ -112,17 +141,19 @@ abstract class VariationUtils {
 		if (version != 1 && version != 2) {
 			throw avar.invalid(0, "Unsupported avar version " + version);
 		}
+		if (avar.u16(6) != result.length) {
+			throw avar.invalid(6, "Axis count does not match fvar");
+		}
 		int at = 8;
-		int n = Math.min(result.length, avar.u16(6));
-		for (int i = 0; i < n; i++) {
+		for (int i = 0; i < result.length; i++) {
 			int pairs = avar.u16(at);
+			if ((pairs != 0 && pairs < 3) || 2 + 4 * pairs > avar.length() - at) {
+				throw avar.invalid(at, "Incomplete axis segment map");
+			}
 			result[i] = steps(mapped(avar, at + 2, pairs, result[i]), 65536);
 			at += 2 + 4 * pairs;
 		}
 		if (version == 2) {
-			for (int i = n; i < avar.u16(6); i++) {
-				at += 2 + 4 * avar.u16(at);
-			}
 			move(result, avar.ref32(at), avar.ref32(at + 4));
 		}
 	}

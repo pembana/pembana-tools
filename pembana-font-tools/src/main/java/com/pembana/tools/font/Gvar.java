@@ -37,6 +37,12 @@ final class Gvar {
 	/** Source data describing how each glyph moves as axis settings change. */
 	private final Bytes table;
 
+	/** Glyph offsets are relative to this array, after the header and offset list. */
+	private final Bytes data;
+
+	/** Whether glyph offsets are stored as byte positions instead of counts of byte pairs. */
+	private final boolean wide;
+
 	/** Selected position on each axis relative to its default. */
 	private final double[] at;
 
@@ -45,8 +51,32 @@ final class Gvar {
 	 * Prepare to apply one set of axis settings to many glyphs.
 	 * @param table glyph variation data from {@code gvar}
 	 * @param at normalized axis coordinates
+	 * @param glyphCount number of glyphs declared in {@code maxp}
 	 */
-	Gvar(Bytes table, double[] at) {
+	Gvar(Bytes table, double[] at, int glyphCount) {
+		if (table.u16(0) != 1) {
+			throw table.invalid(0, "Unsupported gvar version");
+		}
+		if (table.u16(4) != at.length) {
+			throw table.invalid(4, "Axis count does not match fvar");
+		}
+		if (table.u16(12) != glyphCount) {
+			throw table.invalid(12, "Glyph count does not match maxp");
+		}
+		this.wide = (table.u16(14) & 1) != 0;
+		int directoryEnd = 20 + (glyphCount + 1) * (this.wide ? 4 : 2);
+		int start = table.u32(16);
+		if (start < directoryEnd || start > table.length()) {
+			throw table.invalid(16, "Invalid glyph variation data offset");
+		}
+		int shared = table.u16(6);
+		if (shared != 0) {
+			int offset = table.u32(8);
+			if (offset < directoryEnd || 2L * at.length * shared > table.length() - offset) {
+				throw table.invalid(8, "Invalid shared tuple array");
+			}
+		}
+		this.data = table.from(start);
 		this.table = table;
 		this.at = at;
 	}
@@ -58,16 +88,20 @@ final class Gvar {
 	 * @param outline drawing and spacing points to move in place
 	 */
 	void vary(int glyph, Glyf.Points outline) {
-		if (glyph >= this.table.u16(12)) {
+		int size = this.wide ? 4 : 2;
+		int offset = 20 + size * glyph;
+		int from = this.wide ? this.table.u32(offset) : 2 * this.table.u16(offset);
+		int to = this.wide ? this.table.u32(offset + size) : 2 * this.table.u16(offset + size);
+		if (from > this.data.length()) {
+			throw this.table.invalid(offset, "Invalid glyph variation start");
+		}
+		if (to < from || to > this.data.length()) {
+			throw this.table.invalid(offset + size, "Invalid glyph variation end");
+		}
+		if (to == from) {
 			return;
 		}
-		boolean wide = (this.table.u16(14) & 1) != 0;
-		int from = wide ? this.table.u32(20 + 4 * glyph) : 2 * this.table.u16(20 + 2 * glyph);
-		int to = wide ? this.table.u32(24 + 4 * glyph) : 2 * this.table.u16(22 + 2 * glyph);
-		if (to <= from) {
-			return;
-		}
-		Bytes in = this.table.part(this.table.u32(16) + from, to - from);
+		Bytes in = this.data.part(from, to - from);
 		int n = outline.x.length;
 		double[] sumX = new double[n];
 		double[] sumY = new double[n];
@@ -98,9 +132,6 @@ final class Gvar {
 		tuples(null, cvar, at, n, (points, dx, dy, share) -> {
 			for (int i = 0; i < dx.length; i++) {
 				int index = (points != null) ? points[i] : i;
-				if (index >= n) {
-					throw cvar.invalid(-1, "Invalid cvar index");
-				}
 				sum[index] += share * dx[i];
 			}
 		});
@@ -123,7 +154,7 @@ final class Gvar {
 		int flags = in.u16(base);
 		int offset = in.u16(base + 2);
 		Packed data = new Packed(in, offset);
-		int[] shared = ((flags & 0x8000) == 0) ? null : data.points();
+		int[] shared = ((flags & 0x8000) == 0) ? null : data.points(n);
 		int tuples = flags & 0xFFF;
 		int start = data.at;
 		int header = base + 4;
@@ -163,6 +194,9 @@ final class Gvar {
 			if (table == null) {
 				throw in.invalid(header - 2, "Missing cvar peak");
 			}
+			if ((index & 0xFFF) >= table.u16(6)) {
+				throw in.invalid(header - 2, "Invalid shared tuple index");
+			}
 			peak = table;
 			peakAt = table.u32(8) + 2 * axes * (index & 0xFFF);
 		}
@@ -172,7 +206,7 @@ final class Gvar {
 			double v = peak.f2dot14(peakAt + 2 * a);
 			double low = between ? in.f2dot14(header + 2 * a) : Math.min(v, 0);
 			double high = between ? in.f2dot14(header + 2 * axes + 2 * a) : Math.max(v, 0);
-			weight *= share((a < at.length) ? at[a] : 0, low, v, high, between);
+			weight *= share(at[a], low, v, high, between);
 		}
 		if (between) {
 			header += 4 * axes;
@@ -223,13 +257,9 @@ final class Gvar {
 		double[] allY = new double[n];
 		boolean[] given = new boolean[n];
 		for (int i = 0; i < points.length; i++) {
-
-			if (points[i] < n) {
-
-				given[points[i]] = true;
-				allX[points[i]] += dx[i];
-				allY[points[i]] += dy[i];
-			}
+			given[points[i]] = true;
+			allX[points[i]] += dx[i];
+			allY[points[i]] += dy[i];
 		}
 		int first = 0;
 		for (int end : outline.ends) {
@@ -342,7 +372,7 @@ final class Gvar {
 				return;
 			}
 			Packed data = new Packed(packed, 0);
-			int[] points = this.privatePoints ? data.points() : shared;
+			int[] points = this.privatePoints ? data.points(n) : shared;
 			int count = (points != null) ? points.length : n;
 			double[] dx = data.deltas(count);
 			tuple.apply(points, dx, cvar ? null : data.deltas(count), this.weight);
@@ -374,9 +404,10 @@ final class Gvar {
 
 		/**
 		 * Recover point numbers by adding the gaps between successive indices.
+		 * @param limit number of addressable glyph points or control values
 		 * @return the selected point indices, or null for every point
 		 */
-		int @Nullable [] points() {
+		int @Nullable [] points(int limit) {
 			int n = this.in.u8(this.at++);
 			if (n == 0) {
 				return null;
@@ -389,18 +420,34 @@ final class Gvar {
 			int i = 0;
 			while (i < n) {
 				int control = this.in.u8(this.at++);
-				for (int run = (control & 0x7F) + 1; run > 0 && i < n; run--) {
-					if ((control & 0x80) != 0) {
-						value += this.in.u16(this.at);
-						this.at += 2;
-					}
-					else {
-						value += this.in.u8(this.at++);
-					}
+				int run = (control & 0x7F) + 1;
+				if (run > n - i) {
+					throw this.in.invalid(this.at - 1, "Point run exceeds declared count");
+				}
+				boolean words = (control & 0x80) != 0;
+				for (int j = 0; j < run; j++) {
+					value = nextPoint(value, words, limit);
 					points[i++] = value;
 				}
 			}
 			return points;
+		}
+
+		/**
+		 * Decode one gap and check the resulting index before advancing past the gap.
+		 * @param previous preceding point index, or zero for the first point
+		 * @param words whether each gap occupies two bytes instead of one
+		 * @param limit number of addressable glyph points or control values
+		 * @return the next point index
+		 */
+		private int nextPoint(int previous, boolean words, int limit) {
+			int gap = words ? this.in.u16(this.at) : this.in.u8(this.at);
+			int value = previous + gap;
+			if (value >= limit) {
+				throw this.in.invalid(this.at, "Variation point index out of range");
+			}
+			this.at += words ? 2 : 1;
+			return value;
 		}
 
 		/**
@@ -419,7 +466,11 @@ final class Gvar {
 					case 2 -> 0;
 					default -> 4;
 				};
-				for (int run = (control & 0x3F) + 1; run > 0 && i < n; run--) {
+				int run = (control & 0x3F) + 1;
+				if (run > n - i) {
+					throw this.in.invalid(this.at - 1, "Delta run exceeds expected count");
+				}
+				for (int j = 0; j < run; j++) {
 					deltas[i++] = switch (size) {
 						case 0 -> 0;
 						case 1 -> this.in.i8(this.at);
