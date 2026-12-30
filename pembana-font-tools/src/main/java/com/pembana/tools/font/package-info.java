@@ -16,6 +16,15 @@
 /**
  * Export static OpenType font data from trusted variable fonts.
  *
+ * <p>Start with {@link com.pembana.tools.font.StaticFont#prepare(byte[]) StaticFont.prepare},
+ * choose settings with {@link com.pembana.tools.font.StaticFont#style() style()} and
+ * export a new byte array with {@link com.pembana.tools.font.StaticFont.StyleBuilder#build() build()}.
+ *
+ * <pre class="code">
+ * StaticFont font = StaticFont.prepare(woff2);
+ * byte[] bold = font.style().weight(FontWeight.BOLD).build();
+ * </pre>
+ *
  * @author Gunnar Hillert
  * @since 1.0
  */

@@ -242,7 +242,7 @@ final class VariableFace {
 	 * @return weight for the exported face
 	 */
 	double weight() {
-		return value("wght", this.tables.need("OS/2").u16(4));
+		return value(AxisTags.WEIGHT, this.tables.need("OS/2").u16(4));
 	}
 
 	/**
@@ -250,7 +250,8 @@ final class VariableFace {
 	 * @return whether to mark this face as italic
 	 */
 	boolean italic() {
-		return (this.tables.need("OS/2").u16(62) & 0x201) != 0 || value("ital", 0) >= 0.5 || value("slnt", 0) != 0;
+		return (this.tables.need("OS/2").u16(62) & 0x201) != 0 ||
+				value(AxisTags.ITALIC, 0) >= 0.5 || value(AxisTags.SLANT, 0) != 0;
 	}
 
 	/**

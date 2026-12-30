@@ -129,7 +129,11 @@ class PreparedTests {
 		try (var pool = Executors.newFixedThreadPool(4)) {
 			for (int i = 0; i < 48; i++) {
 				int w = weights[i % weights.length];
-				futures.add(pool.submit(() -> prepared.instantiate(Map.of("wght", w))));
+				futures.add(pool.submit(() -> {
+					byte[] face = prepared.instantiate(Map.of("wght", w));
+					assertThat(prepared.style().weight(w).build()).isEqualTo(face);
+					return face;
+				}));
 			}
 			for (int i = 0; i < futures.size(); i++) {
 				check(Arrays.equals(reference[i % weights.length], futures.get(i).get()), "Crossed font instances");

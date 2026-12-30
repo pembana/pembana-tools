@@ -15,8 +15,12 @@ The public API may change before `1.0.0`. We welcome
 ### Working with fonts
 
 - [Prepare a font once](pembana-font-tools/README.md#export-a-face) with
-  `StaticFont.prepare` and reuse it across threads. Each call to
-  `instantiate` selects its own weight, width or other supported axes.
+  `StaticFont.prepare` and reuse it across threads. Export a bold face with
+  `font.style().weight(FontWeight.BOLD).build()` or pass a coordinate map to
+  `instantiate`.
+- Discover [variation axes](pembana-font-tools/README.md#variation-axes) with
+  `getAxes()`. Use `AxisTags` for standard tags and `StyleBuilder.axis` for
+  custom settings.
 - [Load a font from a `Path` or `InputStream`](pembana-font-tools/README.md#load-a-file-or-classpath-resource).
   Font Tools closes files it opens and leaves caller-provided streams open.
 - [Configure loading limits](pembana-font-tools/README.md#limit-font-loading)

@@ -27,17 +27,21 @@ and uses only `java.base` at runtime.
 </dependency>
 ```
 
-Use `com.pembana.tools.font.StaticFont` to load a trusted variable font once.
-This example exports regular and bold Figtree faces as TTF byte arrays.
+Use the [fluent builder](pembana-font-tools/README.md#export-a-face) for most
+conversions. Import `StaticFont` and `FontWeight` from `com.pembana.tools.font`.
+This example loads a trusted Figtree font once and builds two TTF byte arrays.
 
 ```java
 StaticFont font = StaticFont.prepare(Path.of("Figtree-Variable.woff2"));
-byte[] regular = font.instantiate(Map.of("wght", 400));
-byte[] bold = font.instantiate(Map.of("wght", 700));
+byte[] regular = font.style().weight(FontWeight.REGULAR).build();
+byte[] bold = font.style().weight(FontWeight.BOLD).build();
 ```
 
-See the [font API and examples](pembana-font-tools/README.md) for loading
-resources, choosing axes and handling invalid fonts.
+Use `font.style().build()` for the default face. Check
+[`font.getAxes()`](pembana-font-tools/README.md#variation-axes) before selecting
+a weight, width or other setting. If you already have a
+[coordinate map](pembana-font-tools/README.md#use-a-coordinate-map),
+pass it directly to `font.instantiate(axes)`.
 
 **API stability.** The public API may change between milestones before
 `1.0.0`. If you try M1, please [tell us](https://github.com/pembana/pembana-tools/issues)

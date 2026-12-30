@@ -33,24 +33,30 @@ import org.jspecify.annotations.Nullable;
 /**
  * Prepare a variable font and export static faces at specific design coordinates.
  *
- * <p>Use {@link #prepare(byte[])}, {@link #prepare(InputStream)} or {@link #prepare(Path)}
- * to share the decoded font across conversions and threads.
- * Each call to {@link #instantiate(Map)} owns its result and variation state. No global
- * font cache is maintained.
+ * <p>For most conversions, use the fluent builder. Prepare a trusted font with
+ * {@link #prepare(byte[])}, {@link #prepare(InputStream)} or {@link #prepare(Path)}.
+ * Call {@link #style()} to select a face and {@link StyleBuilder#build()} to
+ * export it as a new byte array.
  *
  * <pre class="code">
  * StaticFont font = StaticFont.prepare(woff2);
- * byte[] regular = font.instantiate(Map.of("wght", 400));
- * byte[] bold = font.instantiate(Map.of("wght", 700));
+ * byte[] regular = font.style().weight(FontWeight.REGULAR).build();
+ * byte[] bold = font.style().weight(FontWeight.BOLD).build();
  * </pre>
  *
- * <p>For a single conversion use {@link #instantiate(byte[], Map)}. Loading uses
- * {@link FontLimits#DEFAULT} unless explicit limits are supplied. Use trusted
- * fonts even when setting smaller limits.
+ * <p>Share the prepared font across threads and create a separate builder for
+ * each face. Check {@link #getAxes()} for supported settings. If you already
+ * have a coordinate map, pass it to {@link #instantiate(Map)}.
+ *
+ * <p>Loading uses {@link FontLimits#DEFAULT} unless explicit limits are supplied.
+ * Use trusted fonts even when setting smaller limits.
  *
  * @author Gunnar Hillert
  * @since 1.0
+ * @see StyleBuilder
+ * @see FontWeight
  * @see Axis
+ * @see AxisTags
  * @see FontFormatException
  */
 public final class StaticFont {
@@ -109,6 +115,7 @@ public final class StaticFont {
 	 * @return a reusable, thread-safe exporter
 	 * @throws FontFormatException for malformed or unsupported font data
 	 * @throws IllegalArgumentException for invalid arguments or exceeded limits
+	 * @see #style()
 	 */
 	public static StaticFont prepare(byte[] source) {
 		return prepare(source, FontLimits.DEFAULT);
@@ -121,6 +128,7 @@ public final class StaticFont {
 	 * @return a reusable, thread-safe exporter
 	 * @throws FontFormatException for malformed or unsupported font data
 	 * @throws IllegalArgumentException for invalid arguments or exceeded limits
+	 * @see #style()
 	 */
 	public static StaticFont prepare(byte[] source, FontLimits limits) {
 		return new StaticFont(source, limits, true);
@@ -135,6 +143,7 @@ public final class StaticFont {
 	 * @throws IOException if reading the stream fails
 	 * @throws FontFormatException for malformed or unsupported font data
 	 * @throws IllegalArgumentException if the source is null or a limit is exceeded
+	 * @see #style()
 	 */
 	public static StaticFont prepare(InputStream source) throws IOException {
 		return prepare(source, FontLimits.DEFAULT);
@@ -151,6 +160,7 @@ public final class StaticFont {
 	 * @throws IOException if reading the stream fails
 	 * @throws FontFormatException for malformed or unsupported font data
 	 * @throws IllegalArgumentException if the source or limits are null or a limit is exceeded
+	 * @see #style()
 	 */
 	public static StaticFont prepare(InputStream source, FontLimits limits) throws IOException {
 		requireArgument(source, SOURCE_ARGUMENT);
@@ -171,6 +181,7 @@ public final class StaticFont {
 	 * @throws IOException if the file cannot be accessed, read or closed
 	 * @throws FontFormatException for malformed or unsupported font data
 	 * @throws IllegalArgumentException if the source is null or a limit is exceeded
+	 * @see #style()
 	 */
 	public static StaticFont prepare(Path source) throws IOException {
 		return prepare(source, FontLimits.DEFAULT);
@@ -185,6 +196,7 @@ public final class StaticFont {
 	 * @throws IOException if the file cannot be accessed, read or closed
 	 * @throws FontFormatException for malformed or unsupported font data
 	 * @throws IllegalArgumentException if the source or limits are null or a limit is exceeded
+	 * @see #style()
 	 */
 	public static StaticFont prepare(Path source, FontLimits limits) throws IOException {
 		requireArgument(source, SOURCE_ARGUMENT);
@@ -195,21 +207,22 @@ public final class StaticFont {
 	}
 
 	/**
-	 * Export a single face using the default advance widths.
+	 * Export a single face from source bytes and an existing coordinate map.
+	 * For fluent configuration, start with {@link #prepare(byte[])} and call {@link #style()}.
 	 * @param source the contents of one variable WOFF2, TTF or OTF font
 	 * @param axes design coordinates keyed by four-character tags
 	 * @return a new TTF or OTF byte array
 	 * @throws FontFormatException for malformed or unsupported font data
 	 * @throws IllegalArgumentException for invalid arguments or exceeded limits
 	 * @throws IOException if writing the glyph data fails
-	 * @see #prepare(byte[])
+	 * @see StyleBuilder#build()
 	 */
 	public static byte[] instantiate(byte[] source, Map<String, ? extends Number> axes) throws IOException {
 		return instantiate(source, axes, Advances.STATIC);
 	}
 
 	/**
-	 * Export a single face with a specific horizontal advance policy.
+	 * Export a single face from a coordinate map with a specific horizontal advance policy.
 	 * @param source the contents of one variable WOFF2, TTF or OTF font
 	 * @param axes design coordinates keyed by four-character tags
 	 * @param advances the preferred source of horizontal advances
@@ -217,6 +230,7 @@ public final class StaticFont {
 	 * @throws FontFormatException for malformed or unsupported font data
 	 * @throws IllegalArgumentException for invalid arguments or exceeded limits
 	 * @throws IOException if writing the glyph data fails
+	 * @see StyleBuilder#advances(Advances)
 	 */
 	public static byte[] instantiate(byte[] source, Map<String, ? extends Number> axes, Advances advances)
 			throws IOException {
@@ -224,7 +238,7 @@ public final class StaticFont {
 	}
 
 	/**
-	 * Load a font within the supplied limits and export a single face.
+	 * Load a font within the supplied limits and export a single face from a coordinate map.
 	 * @param source the contents of one variable WOFF2, TTF or OTF font
 	 * @param axes design coordinates keyed by axis tag
 	 * @param advances the preferred source of horizontal advances
@@ -233,6 +247,8 @@ public final class StaticFont {
 	 * @throws FontFormatException for malformed or unsupported font data
 	 * @throws IllegalArgumentException for invalid arguments or exceeded limits
 	 * @throws IOException if writing the glyph data fails
+	 * @see #prepare(byte[], FontLimits)
+	 * @see #style()
 	 */
 	public static byte[] instantiate(byte[] source, Map<String, ? extends Number> axes, Advances advances,
 			FontLimits limits) throws IOException {
@@ -240,8 +256,10 @@ public final class StaticFont {
 	}
 
 	/**
-	 * Return the available axes in font order.
+	 * Return the available axes in font order. Check the supported ranges before
+	 * selecting coordinates with {@link #style()}.
 	 * @return an unmodifiable map keyed by four-character tags such as {@code wght}
+	 * @see AxisTags
 	 */
 	public Map<String, Axis> getAxes() {
 		Map<String, Axis> result = new LinkedHashMap<>();
@@ -260,19 +278,31 @@ public final class StaticFont {
 	}
 
 	/**
-	 * Export a face using the default advance widths.
+	 * Start an independent builder with the font's default coordinates and {@link Advances#STATIC}.
+	 * Call {@code font.style().build()} to export the default face, or select
+	 * supported axes before calling {@link StyleBuilder#build()}.
+	 * @return a new mutable style builder
+	 * @see #getAxes()
+	 */
+	public StyleBuilder style() {
+		return new StyleBuilder(this);
+	}
+
+	/**
+	 * Export a face from an existing coordinate map using the default advance widths.
 	 * @param axes design coordinates, with defaults for omitted axes
 	 * @return a new static font in the format reported by {@link #getOutputFormat()}
 	 * @throws FontFormatException for malformed or unsupported font data encountered during export
 	 * @throws IllegalArgumentException for invalid arguments or coordinates
 	 * @throws IOException if writing the glyph data fails
+	 * @see #style()
 	 */
 	public byte[] instantiate(Map<String, ? extends Number> axes) throws IOException {
 		return instantiate(axes, Advances.STATIC);
 	}
 
 	/**
-	 * Export a face with a specific horizontal advance policy.
+	 * Export a face from a coordinate map with a specific horizontal advance policy.
 	 * <p>Supply an empty map for the default instance. Every call starts with the original
 	 * font defaults.
 	 * @param axes design coordinates, with defaults for omitted axes
@@ -281,6 +311,8 @@ public final class StaticFont {
 	 * @throws FontFormatException for malformed or unsupported font data encountered during export
 	 * @throws IllegalArgumentException for invalid arguments or coordinates
 	 * @throws IOException if writing the glyph data fails
+	 * @see #style()
+	 * @see StyleBuilder#advances(Advances)
 	 */
 	public byte[] instantiate(Map<String, ? extends Number> axes, Advances advances) throws IOException {
 		requireArgument(axes, "Axes");
@@ -414,7 +446,7 @@ public final class StaticFont {
 	private static String writeStyle(VariableFace face, Map<String, byte[]> tables) {
 		double weight = face.weight();
 		boolean italic = face.italic();
-		writeStyleFlags(tables, (int) Math.round(weight), italic, face.axisValues().get("wdth"));
+		writeStyleFlags(tables, (int) Math.round(weight), italic, face.axisValues().get(AxisTags.WIDTH));
 		String family = face.family();
 		if (family == null) {
 			throw new FontDataException("name", -1, "Missing font family name");
@@ -441,10 +473,10 @@ public final class StaticFont {
 	 */
 	private static String styleName(Map<String, Double> axes, double weight, boolean italic) {
 		StringBuilder style = new StringBuilder();
-		if (weight == 400) {
+		if (weight == FontWeight.REGULAR.getValue()) {
 			style.append(italic ? "Italic" : "Regular");
 		}
-		else if (weight == 700) {
+		else if (weight == FontWeight.BOLD.getValue()) {
 			style.append(italic ? "Bold Italic" : "Bold");
 		}
 		else {
@@ -454,7 +486,7 @@ public final class StaticFont {
 			}
 		}
 		for (Map.Entry<String, Double> entry : axes.entrySet()) {
-			if (!entry.getKey().equals("wght")) {
+			if (!entry.getKey().equals(AxisTags.WEIGHT)) {
 				style.append(' ').append(entry.getKey()).append(decimal(entry.getValue()));
 			}
 		}
@@ -469,7 +501,7 @@ public final class StaticFont {
 	 * @param width width percentage, or null to keep the original width class
 	 */
 	private static void writeStyleFlags(Map<String, byte[]> tables, int weight, boolean italic, @Nullable Double width) {
-		boolean bold = weight >= 700;
+		boolean bold = weight >= FontWeight.BOLD.getValue();
 		ByteBuffer os = ByteBuffer.wrap(tables.get("OS/2"));
 		os.putShort(4, unsigned(weight));
 		if (width != null) {
@@ -602,9 +634,139 @@ public final class StaticFont {
 
 
 	/**
+	 * Configure and export a static face. Start with {@link StaticFont#style()}.
+	 * For a font that supports weight and width, combine both settings to build
+	 * a condensed bold face.
+	 *
+	 * <pre class="code">
+	 * byte[] condensedBold = font.style()
+	 *     .weight(FontWeight.BOLD)
+	 *     .width(75)
+	 *     .build();
+	 * </pre>
+	 *
+	 * <p>Each call to {@link #build()} checks the final settings against the
+	 * font's {@link StaticFont#getAxes() supported axes}. Settings persist across
+	 * builds and the last value for each tag wins. Keep this mutable builder on
+	 * one thread.
+	 *
+	 * @author Gunnar Hillert
+	 * @see StaticFont#style()
+	 */
+	public static final class StyleBuilder {
+
+		/** Prepared font shared by independent builders. */
+		private final StaticFont font;
+
+		/** Explicit settings in the order they were supplied. */
+		private final Map<String, Double> axes = new LinkedHashMap<>();
+
+		/** Preferred source of horizontal advance widths. */
+		private Advances advances = Advances.STATIC;
+
+
+		private StyleBuilder(StaticFont font) {
+			this.font = font;
+		}
+
+		/**
+		 * Set a named weight such as {@link FontWeight#BOLD}.
+		 * @param weight the requested weight
+		 * @return this builder
+		 * @throws IllegalArgumentException if the weight is null
+		 */
+		public StyleBuilder weight(FontWeight weight) {
+			return weight(requireArgument(weight, "Weight").getValue());
+		}
+
+		/**
+		 * Set the weight, including fractional coordinates.
+		 * @param value the weight coordinate
+		 * @return this builder
+		 */
+		public StyleBuilder weight(double value) {
+			return axis(AxisTags.WEIGHT, value);
+		}
+
+		/**
+		 * Set the width relative to the normal width.
+		 * @param percent the width percentage, with 100 for normal
+		 * @return this builder
+		 */
+		public StyleBuilder width(double percent) {
+			return axis(AxisTags.WIDTH, percent);
+		}
+
+		/**
+		 * Set the italic axis. Both choices require a font with an {@code ital} axis.
+		 * @param italic true for italic (1), false for upright (0)
+		 * @return this builder
+		 */
+		public StyleBuilder italic(boolean italic) {
+			return axis(AxisTags.ITALIC, italic ? 1 : 0);
+		}
+
+		/**
+		 * Set the slant angle relative to upright.
+		 * @param degrees counterclockwise degrees, negative for a rightward slant
+		 * @return this builder
+		 */
+		public StyleBuilder slant(double degrees) {
+			return axis(AxisTags.SLANT, degrees);
+		}
+
+		/**
+		 * Select a design for the intended text size.
+		 * @param points the optical size in typographic points
+		 * @return this builder
+		 */
+		public StyleBuilder opticalSize(double points) {
+			return axis(AxisTags.OPTICAL_SIZE, points);
+		}
+
+		/**
+		 * Set a standard or custom axis by its exact tag.
+		 * @param tag four-character tag from {@link StaticFont#getAxes()}
+		 * @param value coordinate in the font's design units
+		 * @return this builder
+		 * @throws IllegalArgumentException if the tag is null
+		 */
+		public StyleBuilder axis(String tag, double value) {
+			this.axes.put(requireArgument(tag, "Axis tag"), value);
+			return this;
+		}
+
+		/**
+		 * Choose how to resolve horizontal advance widths.
+		 * @param advances the preferred source of horizontal advances
+		 * @return this builder
+		 * @throws IllegalArgumentException if the policy is null
+		 */
+		public StyleBuilder advances(Advances advances) {
+			this.advances = requireArgument(advances, "Advances");
+			return this;
+		}
+
+		/**
+		 * Export a face using the current settings and the font's defaults for omitted axes.
+		 * @return a new TTF or OTF byte array
+		 * @throws FontFormatException for malformed or unsupported font data encountered during export
+		 * @throws IllegalArgumentException for an unknown axis, nonfinite value or out-of-range coordinate
+		 * @throws IOException if writing the glyph data fails
+		 * @see StaticFont#getOutputFormat()
+		 */
+		public byte[] build() throws IOException {
+			return this.font.instantiate(this.axes, this.advances);
+		}
+
+	}
+
+
+	/**
 	 * Choose how to resolve horizontal advance widths.
 	 *
 	 * @author Gunnar Hillert
+	 * @see StyleBuilder#advances(Advances)
 	 */
 	public enum Advances {
 

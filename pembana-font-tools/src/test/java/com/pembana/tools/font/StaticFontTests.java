@@ -94,6 +94,12 @@ class StaticFontTests {
 			.withMessage("Axis tag must not be null");
 		assertThatIllegalArgumentException().isThrownBy(() -> font.instantiate(Collections.singletonMap("wght", null)))
 			.withMessage("Axis value must not be null");
+		StaticFont.StyleBuilder style = font.style();
+		assertThatIllegalArgumentException().isThrownBy(() -> style.weight(null)).withMessage("Weight must not be null");
+		assertThatIllegalArgumentException().isThrownBy(() -> style.axis(null, 400))
+			.withMessage("Axis tag must not be null");
+		assertThatIllegalArgumentException().isThrownBy(() -> style.advances(null))
+			.withMessage("Advances must not be null");
 	}
 
 }

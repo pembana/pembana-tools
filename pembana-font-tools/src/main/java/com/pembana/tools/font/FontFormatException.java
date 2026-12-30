@@ -26,6 +26,8 @@ import org.jspecify.annotations.Nullable;
  * A malformed or unsupported font prevented preparation or conversion.
  * Existing handlers for {@link IllegalArgumentException} also catch this exception.
  * Catch it first to distinguish font data from invalid caller arguments.
+ * Check both font preparation and {@link StaticFont.StyleBuilder#build()},
+ * since some glyph data is read only during export.
  *
  * <p>The message describes the operation and any known location. The original
  * failure is available from {@link #getCause()}. The exception does not retain

@@ -21,12 +21,12 @@ import java.util.Map;
 
 /**
  * Provide the original TrueType conversion entry point for compatibility.
- * Use {@link StaticFont} to prepare fonts for repeated conversions or select an
- * advance width policy.
+ * For new code, prepare the font with {@link StaticFont#prepare(byte[])} and
+ * use {@link StaticFont#style()} to configure and build a face.
  *
  * @author Gunnar Hillert
  * @since 1.0
- * @see StaticFont#instantiate(byte[], Map)
+ * @see StaticFont.StyleBuilder#build()
  */
 public abstract class StaticTrueType {
 
@@ -36,13 +36,14 @@ public abstract class StaticTrueType {
 	}
 
 	/**
-	 * Export a single static font.
+	 * Export a single static font from an existing coordinate map.
 	 * @param source the variable font data
 	 * @param axes design coordinates keyed by axis tag
 	 * @return the static font data
 	 * @throws FontFormatException for malformed or unsupported font data
 	 * @throws IllegalArgumentException for invalid arguments or exceeded limits
 	 * @throws IOException if writing the glyph data fails
+	 * @see StaticFont#style()
 	 */
 	public static byte[] instantiate(byte[] source, Map<String, ? extends Number> axes) throws IOException {
 		return StaticFont.instantiate(source, axes);

@@ -25,11 +25,14 @@ import java.io.Serial;
  * the Brotli output and the restored tables. These limits do not bound total
  * heap usage, conversion time or the size of the exported face.
  *
+ * <p>Pass limits to {@link StaticFont#prepare(byte[], FontLimits)} once, then
+ * use {@link StaticFont#style()} for each face you want to build.
+ *
  * @author Gunnar Hillert
  * @since 1.0
  * @param maxInputBytes maximum source array length in bytes
  * @param maxDecodedBytes maximum decoded font size in bytes
- * @see StaticFont#prepare(byte[], FontLimits)
+ * @see StaticFont.StyleBuilder#build()
  */
 public record FontLimits(int maxInputBytes, int maxDecodedBytes) {
 

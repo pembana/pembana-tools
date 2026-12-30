@@ -7,60 +7,115 @@ CFF2 outlines produce an OTF with static CFF1 outlines.
 [Add the Maven dependency](../README.md#use-in-another-maven-project) or
 [build from source](../README.md#build). The public API may change before `1.0.0`.
 
-If you used the standalone prototype, change imports from `fontinstance` to
-`com.pembana.tools.font`. The [public entry point](src/main/java/com/pembana/tools/font/StaticFont.java)
-is `StaticFont`.
-
-## Use the Java module
-
-On the module path, add this directive to your application's `module-info.java`.
-
-```java
-requires com.pembana.tools.font;
-```
-
-The [module descriptor](src/main/java/module-info.java) exports only
-`com.pembana.tools.font`. The Brotli decoder stays internal. JSpecify is
-optional at runtime. Applications using the classpath can use the same JAR
-without any module configuration.
-
 ## Export a face
 
-For a single style, call `StaticFont.instantiate(woff2, Map.of("wght", 700f))`.
-To reuse decoded tables for multiple styles, prepare a font once.
+The fluent builder is the recommended way to export one or more faces.
+Prepare a trusted variable font with
+[`StaticFont.prepare`](src/main/java/com/pembana/tools/font/StaticFont.java).
+Call `style()` to choose settings and `build()` to get a new TTF or OTF byte array.
 
 ```java
 import java.io.IOException;
-import java.util.Map;
 
+import com.pembana.tools.font.FontWeight;
 import com.pembana.tools.font.StaticFont;
 
 class FontExample {
 
     byte[][] export(byte[] woff2) throws IOException {
         StaticFont font = StaticFont.prepare(woff2);
-        byte[] regular = font.instantiate(Map.of("wght", 400));
-        byte[] bold = font.instantiate(Map.of("wght", 700));
+        byte[] regular = font.style().weight(FontWeight.REGULAR).build();
+        byte[] bold = font.style().weight(FontWeight.BOLD).build();
         return new byte[][] { regular, bold };
     }
 }
 ```
 
-A prepared font owns its data and can be shared across threads. Each call creates
-a fresh output array and uses independent coordinates and glyph caches. For fixed
-report styles, prepare each source at startup and retain the resulting faces.
-Prepare a separate italic source when the font supplies one.
+Use `font.style().build()` for the font's default face. Each call to `style()`
+creates an independent `StaticFont.StyleBuilder`. You can share a prepared
+font across threads. Keep each mutable builder on one thread. A builder retains
+its settings after `build()`. If you set an axis more than once, the last value wins.
 
-- `font.getAxes()` returns an unmodifiable map in font order. Each
-  [Axis](src/main/java/com/pembana/tools/font/Axis.java) describes a tag, minimum,
-  default and maximum.
-- Omitted axes use their defaults on every call. Use `Map.of()` for the default
-  instance. Unknown tags, out-of-range values and nonfinite numbers are rejected.
-- `font.getOutputFormat().getFileExtension()` returns `ttf` or `otf`.
-- The default `StaticFont.Advances.STATIC` prefers varied TrueType phantom points.
-  Pass `StaticFont.Advances.HVAR` after the axes to prefer the horizontal
-  metrics variation table. Figtree's upright Ú has an advance of 709 units in both
-  static faces at weights 400 and 700. HVAR gives 707 and 704 units, respectively.
+[`FontWeight`](src/main/java/com/pembana/tools/font/FontWeight.java) names the
+nine conventional weights from `THIN` (100) to `BLACK` (900). You can also
+specify intermediate weights such as `font.style().weight(537.5).build()`.
+Choose a weight in the font's supported range.
+
+### Output format and advance widths
+
+`font.getOutputFormat().getFileExtension()` returns `ttf` or `otf`.
+The default `StaticFont.Advances.STATIC` prefers varied TrueType phantom points.
+To prefer the horizontal metrics variation table, set the advance policy
+on the builder.
+
+```java
+byte[] bold = font.style()
+    .weight(FontWeight.BOLD)
+    .advances(StaticFont.Advances.HVAR)
+    .build();
+```
+
+For example, Figtree's upright Ú has an advance of 709 units at both
+weights 400 and 700 with the default policy. HVAR gives 707 and 704 units,
+respectively.
+
+## Variation axes
+
+OpenType defines five
+[standard variation axes](https://learn.microsoft.com/en-us/typography/opentype/spec/dvaraxisreg).
+Each font defines its own axes and ranges. Use `.axis(tag, value)` for a
+custom axis such as `.axis("ROTA", 130)` in the bundled color test font.
+
+| Builder example | Tag | Constant | Meaning |
+| --- | --- | --- | --- |
+| `.weight(FontWeight.BOLD)` | `wght` | `AxisTags.WEIGHT` | Weight, e.g. 400 regular or 700 bold |
+| `.width(75)` | `wdth` | `AxisTags.WIDTH` | Width as a percentage of normal (100) |
+| `.italic(true)` | `ital` | `AxisTags.ITALIC` | Upright (false, 0) or italic (true, 1) |
+| `.slant(-12)` | `slnt` | `AxisTags.SLANT` | Slant in degrees, negative for a rightward lean |
+| `.opticalSize(12)` | `opsz` | `AxisTags.OPTICAL_SIZE` | Intended text size in points |
+
+Pass a font file path to this example to print its supported axes.
+`getAxes()` returns an unmodifiable map in font order. Each
+[`Axis`](src/main/java/com/pembana/tools/font/Axis.java) gives the minimum,
+default and maximum values.
+
+```java
+import java.io.IOException;
+import java.nio.file.Path;
+
+import com.pembana.tools.font.StaticFont;
+
+class FontAxes {
+
+    public static void main(String[] args) throws IOException {
+        StaticFont font = StaticFont.prepare(Path.of(args[0]));
+        font.getAxes().forEach((tag, axis) ->
+            System.out.printf("%s  min=%s  default=%s  max=%s%n",
+                tag, axis.min(), axis.defaultValue(), axis.max()));
+    }
+}
+```
+
+The bundled [Open Sans subset](src/test/resources/fixtures/instances/OpenSans-subset.ttf)
+supports both weight and width.
+
+```text
+wght  min=300.0  default=400.0  max=800.0
+wdth  min=75.0  default=100.0  max=100.0
+```
+
+To export a condensed bold face from that font, combine both settings.
+
+```java
+byte[] condensedBold = font.style().weight(FontWeight.BOLD).width(75).build();
+```
+
+The bundled Figtree fonts expose only `wght`. Both `italic(true)` and
+`italic(false)` require an `ital` axis. For bold italic Figtree, prepare
+`Figtree-Italic-Variable.woff2` and call `font.style().weight(FontWeight.BOLD).build()`.
+
+Omitted axes use the font's defaults. When you call `build()`, unknown
+tags, out-of-range values and nonfinite numbers cause an `IllegalArgumentException`.
 
 ## Load a file or classpath resource
 
@@ -73,15 +128,15 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
-import java.util.Map;
 
+import com.pembana.tools.font.FontWeight;
 import com.pembana.tools.font.StaticFont;
 
 class FontSources {
 
     byte[] boldFromFile(Path path) throws IOException {
         StaticFont font = StaticFont.prepare(path);
-        return font.instantiate(Map.of("wght", 700));
+        return font.style().weight(FontWeight.BOLD).build();
     }
 
     StaticFont fromClasspath() throws IOException {
@@ -112,14 +167,14 @@ An oversized stream consumes at most one byte beyond the input limit.
 identifies malformed or unsupported font data. It extends `IllegalArgumentException`,
 so existing handlers still catch it. Catch the more specific exception first to
 distinguish a bad font from an unknown axis, an invalid value or a size limit.
-Check both preparation and conversion. A valid directory can point to malformed
+Check both `StaticFont.prepare` and `build()`. A valid directory can point to malformed
 glyphs that the converter reads only when exporting a face.
 
 ```java
 import java.io.IOException;
-import java.util.Map;
 
 import com.pembana.tools.font.FontFormatException;
+import com.pembana.tools.font.FontWeight;
 import com.pembana.tools.font.StaticFont;
 
 class FontCheck {
@@ -127,7 +182,7 @@ class FontCheck {
     String check(byte[] source) throws IOException {
         try {
             StaticFont font = StaticFont.prepare(source);
-            font.instantiate(Map.of("wght", 700));
+            font.style().weight(FontWeight.BOLD).build();
             return "Converted";
         }
         catch (FontFormatException ex) {
@@ -168,16 +223,13 @@ glyph offsets can produce more data than the
 [WOFF2 header](https://www.w3.org/TR/WOFF2/#woff20Header) declares.
 The Brotli buffer also has a maximum length of `Integer.MAX_VALUE - 8` bytes.
 
-For example, to allow 2 MiB of input and 8 MiB of decoded data, import
-`com.pembana.tools.font.FontLimits` and use either entry point.
+To allow 2 MiB of input and 8 MiB of decoded data, supply `FontLimits`
+when preparing the font.
 
 ```java
 FontLimits limits = new FontLimits(2 * 1024 * 1024, 8 * 1024 * 1024);
-Map<String, Integer> axes = Map.of("wght", 700);
-byte[] bold = StaticFont.instantiate(woff2, axes, StaticFont.Advances.STATIC, limits);
-
-StaticFont prepared = StaticFont.prepare(woff2, limits);
-byte[] regular = prepared.instantiate(Map.of("wght", 400));
+StaticFont font = StaticFont.prepare(woff2, limits);
+byte[] bold = font.style().weight(FontWeight.BOLD).build();
 ```
 
 Loading fails with `IllegalArgumentException` if a limit is exceeded. A prepared
@@ -188,6 +240,38 @@ for that call. The path and stream overloads bound the read for you.
 buffers, simultaneous conversions or the exported face size. Compressed,
 decoded and restored data can coexist in memory. Malformed fonts may still
 exhaust resources, and the converter does not sanitize embedded content.
+
+## Use a coordinate map
+
+If your application already stores coordinates in a map, pass it directly
+to `instantiate`. The [`AxisTags`](src/main/java/com/pembana/tools/font/AxisTags.java)
+constants work as keys in both coordinate maps and `font.getAxes()`.
+
+```java
+var axes = Map.of(AxisTags.WEIGHT, FontWeight.BOLD.getValue());
+byte[] fromPrepared = font.instantiate(axes);
+byte[] fromSource = StaticFont.instantiate(woff2, axes);
+```
+
+Both calls apply the same defaults and validation as `build()`. Pass an
+optional `StaticFont.Advances` policy after the map. The overload that
+accepts source bytes also accepts `FontLimits` after the policy.
+
+## Use the Java module
+
+On the module path, add this directive to your application's `module-info.java`.
+
+```java
+requires com.pembana.tools.font;
+```
+
+The [module descriptor](src/main/java/module-info.java) exports only
+`com.pembana.tools.font`. The Brotli decoder stays internal. JSpecify is
+optional at runtime. Applications using the classpath can use the same JAR
+without any module configuration.
+
+If you used the standalone prototype, change imports from `fontinstance` to
+`com.pembana.tools.font`.
 
 ## Command line
 

@@ -16,6 +16,8 @@
 
 /**
  * Convert variable WOFF2, TrueType and OpenType fonts to static fonts.
+ * Call {@link com.pembana.tools.font.StaticFont#style() style()} on a prepared
+ * {@link com.pembana.tools.font.StaticFont} to start the fluent builder.
  *
  * @author Gunnar Hillert
  * @since 1.0

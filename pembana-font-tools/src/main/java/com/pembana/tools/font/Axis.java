@@ -33,6 +33,7 @@ import org.jspecify.annotations.Nullable;
  * @param defaultValue the value used when the caller omits this axis
  * @param max the inclusive maximum
  * @see StaticFont#getAxes()
+ * @see AxisTags
  */
 public record Axis(String tag, double min, double defaultValue, double max) {
 

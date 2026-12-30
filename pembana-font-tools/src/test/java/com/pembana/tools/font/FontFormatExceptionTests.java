@@ -248,14 +248,15 @@ class FontFormatExceptionTests {
 	}
 
 	/**
-	 * Check failures deferred until export on both a prepared font and the one-shot API.
+	 * Check failures deferred until export through the builder and both map entry points.
 	 * @param source font with malformed table data
 	 * @param tag expected table name
 	 * @param offset expected position within that table
 	 */
 	private static void checkExportFailures(byte[] source, String tag, int offset) {
 		StaticFont font = StaticFont.prepare(source);
-		for (FontFormatException ex : List.of(catchThrowableOfType(FontFormatException.class, () -> font.instantiate(Map.of())),
+		for (FontFormatException ex : List.of(catchThrowableOfType(FontFormatException.class, font.style()::build),
+				catchThrowableOfType(FontFormatException.class, () -> font.instantiate(Map.of())),
 				catchThrowableOfType(FontFormatException.class, () -> StaticFont.instantiate(source, Map.of())))) {
 			assertThat(ex.getStage()).isEqualTo(FontFormatException.Stage.INSTANTIATION);
 			assertThat(ex.getTableTag()).isEqualTo(tag);
