@@ -1,6 +1,8 @@
 # Pembana™ Tools
 
 [![Maven CI](https://github.com/pembana/pembana-tools/actions/workflows/maven.yml/badge.svg?branch=main)](https://github.com/pembana/pembana-tools/actions/workflows/maven.yml)
+[![Maven Central](https://img.shields.io/maven-central/v/com.pembana.tools/pembana-font-tools)](https://central.sonatype.com/artifact/com.pembana.tools/pembana-font-tools)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-green)](LICENSE)
 
 Independent Java libraries for Pembana and other applications. The root
 [`pembana-tools` POM](pom.xml) manages the build and module versions.
@@ -9,6 +11,37 @@ Each library has its own JAR.
 | Artifact in `com.pembana.tools` | Purpose |
 | --- | --- |
 | [`pembana-font-tools`](pembana-font-tools/README.md) | Convert variable WOFF2, TTF and OTF fonts to static TTF or OTF faces in pure Java. |
+
+## Use in another Maven project
+
+To use the first milestone of Pembana Font Tools from
+[Maven Central](https://central.sonatype.com/artifact/com.pembana.tools/pembana-font-tools),
+add this dependency to your `pom.xml`. The library requires Java 21 or later
+and uses only `java.base` at runtime.
+
+```xml
+<dependency>
+    <groupId>com.pembana.tools</groupId>
+    <artifactId>pembana-font-tools</artifactId>
+    <version>1.0.0-M1</version>
+</dependency>
+```
+
+Use `com.pembana.tools.font.StaticFont` to load a trusted variable font once.
+This example exports regular and bold Figtree faces as TTF byte arrays.
+
+```java
+StaticFont font = StaticFont.prepare(Path.of("Figtree-Variable.woff2"));
+byte[] regular = font.instantiate(Map.of("wght", 400));
+byte[] bold = font.instantiate(Map.of("wght", 700));
+```
+
+See the [font API and examples](pembana-font-tools/README.md) for loading
+resources, choosing axes and handling invalid fonts.
+
+**API stability.** The public API may change between milestones before
+`1.0.0`. If you try M1, please [tell us](https://github.com/pembana/pembana-tools/issues)
+which fonts and applications you use and where you run into trouble.
 
 ## Build
 
@@ -20,8 +53,9 @@ The build targets Java 21 and includes all test fonts.
 ```
 
 A successful build creates the binary, sources and Javadoc JARs in
-`pembana-font-tools/target/`. To try a conversion from the repository root,
-choose an unused output filename.
+`pembana-font-tools/target/`. This example uses the development snapshot
+from `main`. If you built the M1 tag, use `1.0.0-M1` in the JAR name.
+Choose an unused output filename.
 
 ```sh
 java -jar pembana-font-tools/target/pembana-font-tools-1.0.0-SNAPSHOT.jar \
@@ -29,21 +63,11 @@ java -jar pembana-font-tools/target/pembana-font-tools-1.0.0-SNAPSHOT.jar \
     pembana-font-tools/target/Figtree-Bold.ttf wght=700
 ```
 
-## Use in another Maven project
+To try local changes in another project, run `./mvnw clean install` from
+the repository root and use the version from the [root POM](pom.xml)
+(`1.0.0-SNAPSHOT` on `main`) in the dependency above.
 
-Run `./mvnw clean install` at the root to install the parent and library in
-your local Maven repository. The current version is a development snapshot.
-
-```xml
-<dependency>
-    <groupId>com.pembana.tools</groupId>
-    <artifactId>pembana-font-tools</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
-</dependency>
-```
-
-See the [font API and examples](pembana-font-tools/README.md),
-[build and contribution guide](CONTRIBUTING.md), [release guide](docs/releasing.md)
+See the [build and contribution guide](CONTRIBUTING.md), [release guide](docs/releasing.md)
 and [changelog](CHANGELOG.md).
 
 ## Author and license

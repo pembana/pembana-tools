@@ -2,28 +2,31 @@
 
 ## Unreleased
 
-### Added
+The first milestone of **Pembana Font Tools** converts trusted variable WOFF2,
+TTF and OTF fonts into static TTF or OTF files in pure Java. For example, you
+can export regular and bold faces from one font for use in a PDF.
 
-- [Offline FontTools comparisons](pembana-font-tools/src/test/resources/fixtures/instances/README.md)
-  check glyph mappings, outline bounds and horizontal metrics for TrueType and
-  CFF2 sources, including simultaneous changes in weight and width.
-- Pembana Font Tools now ships as the [Java module](pembana-font-tools/README.md#use-the-java-module)
-  `com.pembana.tools.font`. It keeps the existing module name and exports only
-  the public font package.
-- [`StaticFont.prepare`](pembana-font-tools/README.md#load-a-file-or-classpath-resource)
-  accepts a `Path` or `InputStream` with default or custom byte limits. It closes
-  files it opens and leaves caller-provided streams open.
+Use Java 21 or later and add
+[`com.pembana.tools:pembana-font-tools:1.0.0-M1`](https://central.sonatype.com/artifact/com.pembana.tools/pembana-font-tools/1.0.0-M1)
+to your project, or try the [command line](pembana-font-tools/README.md#command-line).
+The public API may change before `1.0.0`. We welcome
+[feedback on M1](https://github.com/pembana/pembana-tools/issues).
+
+### Working with fonts
+
+- [Prepare a font once](pembana-font-tools/README.md#export-a-face) with
+  `StaticFont.prepare` and reuse it across threads. Each call to
+  `instantiate` selects its own weight, width or other supported axes.
+- [Load a font from a `Path` or `InputStream`](pembana-font-tools/README.md#load-a-file-or-classpath-resource).
+  Font Tools closes files it opens and leaves caller-provided streams open.
+- [Configure loading limits](pembana-font-tools/README.md#limit-font-loading)
+  for the Java API or CLI. The defaults allow 64 MiB of input and 128 MiB of
+  decoded data.
 - [`FontFormatException`](pembana-font-tools/README.md#handle-invalid-fonts)
-  reports malformed or unsupported fonts with the failing stage and any known
-  table or byte offset. Existing `IllegalArgumentException` handlers still work.
-- Pembana Font Tools converts trusted variable WOFF2, TTF and OTF fonts to
-  static TTF or OTF faces. The Java API and command line require Java 21 or later.
-- A prepared font can be reused across threads to generate multiple styles.
-- Font loading now defaults to 64 MiB of input and 128 MiB of decoded data.
-  [Configure the limits](pembana-font-tools/README.md#limit-font-loading)
-  for one-shot conversion, reusable preparation or the command line.
-- The Brotli decoder runs against 97 offline reference cases. CI also compares
-  generated streams with Google's Java decoder.
+  identifies the stage that failed and reports the font table and byte offset
+  when available. Existing `IllegalArgumentException` handlers still work.
+- Use the JAR on the classpath or as the [Java module](pembana-font-tools/README.md#use-the-java-module)
+  `com.pembana.tools.font`. Only `java.base` is required at runtime.
 
 ### Fixed
 
@@ -33,3 +36,11 @@
   offset tables and malformed transformed horizontal metrics.
 - Brotli decoding rejects redundant length encodings and trailing bytes inside
   the declared compressed stream. Bytes outside that range remain unaffected.
+
+### Compatibility checks
+
+- [Offline FontTools comparisons](pembana-font-tools/src/test/resources/fixtures/instances/README.md)
+  check glyph mappings, outline bounds and horizontal metrics for TrueType and
+  CFF2 sources, including simultaneous changes in weight and width.
+- The Brotli decoder runs against 97 offline reference cases. CI also compares
+  generated streams with Google's Java decoder.

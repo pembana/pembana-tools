@@ -4,7 +4,9 @@ Export a fully instantiated font from one trusted variable WOFF2, TTF or OTF fil
 The library uses only `java.base` at runtime. TrueType outlines produce a TTF.
 CFF2 outlines produce an OTF with static CFF1 outlines.
 
-[Build and install the library](../README.md#use-in-another-maven-project) from the repository root.
+[Add the Maven dependency](../README.md#use-in-another-maven-project) or
+[build from source](../README.md#build). The public API may change before `1.0.0`.
+
 If you used the standalone prototype, change imports from `fontinstance` to
 `com.pembana.tools.font`. The [public entry point](src/main/java/com/pembana/tools/font/StaticFont.java)
 is `StaticFont`.
@@ -190,6 +192,9 @@ exhaust resources, and the converter does not sanitize embedded content.
 ## Command line
 
 From the module directory after a build, supply an unused output path.
+The examples below use the snapshot JAR from `main`. If you built the M1
+tag, replace `1.0.0-SNAPSHOT` with `1.0.0-M1` in the JAR name.
+
 The CLI accepts `tag=value` pairs, `--hvar` and optional byte limits.
 It checks the file size before reading and bounds the read itself.
 For malformed fonts it prints the input path and format diagnostic to
