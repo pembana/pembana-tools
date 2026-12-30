@@ -102,8 +102,11 @@ final class Cff2 {
 	 */
 	Cff2(Bytes cff, double[] at, int glyphCount) {
 		this.cff = cff;
-		if (cff.u8(0) != 2 || cff.u8(1) != 0 || cff.u8(2) < 5) {
-			throw new IllegalArgumentException("Invalid CFF2 header");
+		if (cff.u8(0) != 2 || cff.u8(1) != 0) {
+			throw cff.invalid(0, "Invalid CFF2 version");
+		}
+		if (cff.u8(2) < 5) {
+			throw cff.invalid(2, "Invalid CFF2 header size");
 		}
 		int start = cff.u8(2);
 		int size = cff.u16(3);

@@ -47,6 +47,49 @@ Prepare a separate italic source when the font supplies one.
   metrics variation table. Figtree's upright Ú has an advance of 709 units in both
   static faces at weights 400 and 700. HVAR gives 707 and 704 units, respectively.
 
+## Handle invalid fonts
+
+[`FontFormatException`](src/main/java/com/pembana/tools/font/FontFormatException.java)
+identifies malformed or unsupported font data. It extends `IllegalArgumentException`,
+so existing handlers still catch it. Catch the more specific exception first to
+distinguish a bad font from an unknown axis, an invalid value or a size limit.
+Check both preparation and conversion. A valid directory can point to malformed
+glyphs that the converter reads only when exporting a face.
+
+```java
+import java.io.IOException;
+import java.util.Map;
+
+import com.pembana.tools.font.FontFormatException;
+import com.pembana.tools.font.StaticFont;
+
+class FontCheck {
+
+    String check(byte[] source) throws IOException {
+        try {
+            StaticFont font = StaticFont.prepare(source);
+            font.instantiate(Map.of("wght", 700));
+            return "Converted";
+        }
+        catch (FontFormatException ex) {
+            return ex.getMessage();
+        }
+        catch (IllegalArgumentException ex) {
+            return "Check the arguments and loading limits";
+        }
+    }
+}
+```
+
+Use `getStage()` to distinguish WOFF2 decoding (`WOFF2`), OpenType loading
+(`SFNT`), axis definitions (`VARIATIONS`) and face export (`INSTANTIATION`).
+`getTableTag()` returns the four-character table identifier or `null`.
+`getByteOffset()` returns a zero-based byte position within that table, or
+within the source file when there is no tag. A value of `-1` means the
+position is unknown. For a compressed stream the position identifies its
+start. The original exception is available through `getCause()`. I/O errors
+continue to propagate as `IOException`.
+
 ## Limit font loading
 
 [FontLimits](src/main/java/com/pembana/tools/font/FontLimits.java) sets two
@@ -92,6 +135,8 @@ exhaust resources, and the converter does not sanitize embedded content.
 From the module directory after a build, supply an unused output path.
 The CLI accepts `tag=value` pairs, `--hvar` and optional byte limits.
 It checks the file size before reading and bounds the read itself.
+For malformed fonts it prints the input path and format diagnostic to
+standard error and exits with status 1 before creating the output file.
 
 ```sh
 java -jar target/pembana-font-tools-1.0.0-SNAPSHOT.jar \

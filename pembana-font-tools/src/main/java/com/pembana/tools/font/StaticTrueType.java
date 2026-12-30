@@ -40,7 +40,8 @@ public abstract class StaticTrueType {
 	 * @param source the variable font data
 	 * @param axes design coordinates keyed by axis tag
 	 * @return the static font data
-	 * @throws IllegalArgumentException for invalid inputs or unsupported data
+	 * @throws FontFormatException for malformed or unsupported font data
+	 * @throws IllegalArgumentException for invalid arguments or exceeded limits
 	 * @throws IOException if writing the glyph data fails
 	 */
 	public static byte[] instantiate(byte[] source, Map<String, ? extends Number> axes) throws IOException {

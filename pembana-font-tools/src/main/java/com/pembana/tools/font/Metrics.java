@@ -54,12 +54,16 @@ final class Metrics {
 	 * @param glyphCount number of glyphs in the font
 	 */
 	Metrics(Bytes hhea, Bytes hmtx, int glyphCount) {
-		this.hmtx = hmtx;
-		this.full = Math.min(hhea.u16(34), hmtx.length() / 4);
-		this.glyphCount = glyphCount;
-		if (this.full == 0) {
-			throw new IllegalArgumentException("font has no widths");
+		int count = hhea.u16(34);
+		if (count == 0) {
+			throw hhea.invalid(34, "Expected at least one metric");
 		}
+		if (hmtx.length() < 4) {
+			throw hmtx.invalid(0, "Incomplete metric record");
+		}
+		this.hmtx = hmtx;
+		this.full = Math.min(count, hmtx.length() / 4);
+		this.glyphCount = glyphCount;
 	}
 
 	/**
@@ -69,10 +73,10 @@ final class Metrics {
 	 * @return the metrics, or null if unavailable
 	 */
 	static @Nullable Metrics heights(Tables tables, int glyphCount) {
-		Bytes vhea = tables.get("vhea");
-		Bytes vmtx = tables.get("vmtx");
-		return (vhea == null || vmtx == null || vhea.u16(34) == 0 || vmtx.length() < 4) ? null :
-				new Metrics(vhea, vmtx, glyphCount);
+		if (!tables.has("vhea") && !tables.has("vmtx")) {
+			return null;
+		}
+		return new Metrics(tables.need("vhea"), tables.need("vmtx"), glyphCount);
 	}
 
 	/**

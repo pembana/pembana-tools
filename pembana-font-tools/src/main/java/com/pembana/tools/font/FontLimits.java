@@ -16,6 +16,8 @@
 
 package com.pembana.tools.font;
 
+import java.io.Serial;
+
 /**
  * Inclusive byte limits for loading a single font. For TTF and OTF, the decoded
  * limit applies to the file and the sum of its table lengths. For WOFF2, it applies
@@ -61,8 +63,25 @@ public record FontLimits(int maxInputBytes, int maxDecodedBytes) {
 	 */
 	void checkDecoded(long size) {
 		if (size > this.maxDecodedBytes) {
-			throw new IllegalArgumentException("Decoded font exceeds " + this.maxDecodedBytes + " bytes");
+			throw new Exceeded("Decoded font exceeds " + this.maxDecodedBytes + " bytes");
 		}
+	}
+
+
+	/**
+	 * Keep configured loading limits distinct from malformed font data inside a decoder.
+	 *
+	 * @author Gunnar Hillert
+	 */
+	static final class Exceeded extends IllegalArgumentException {
+
+		@Serial
+		private static final long serialVersionUID = 1L;
+
+		Exceeded(String message) {
+			super(message);
+		}
+
 	}
 
 }

@@ -42,13 +42,19 @@ final class Bytes {
 	/** Number of bytes a reader can access through this view. */
 	private final int length;
 
+	/** The enclosing table, or null for reads from a file header or directory. */
+	private final @Nullable String tableTag;
+
+	/** Start of the file or table, shared by nested views for reporting locations. */
+	private final int origin;
+
 
 	/**
 	 * Make the entire array available for reading without copying it.
 	 * @param data font data
 	 */
 	Bytes(byte[] data) {
-		this(data, 0, data.length);
+		this(data, 0, data.length, null, 0);
 	}
 
 	/**
@@ -56,11 +62,36 @@ final class Bytes {
 	 * @param data shared font data
 	 * @param start first byte in the array to expose
 	 * @param length number of bytes to expose
+	 * @param tableTag enclosing table, or null for the file
+	 * @param origin position of the enclosing table or file in the array
 	 */
-	private Bytes(byte[] data, int start, int length) {
+	private Bytes(byte[] data, int start, int length, @Nullable String tableTag, int origin) {
 		this.data = data;
 		this.start = start;
 		this.length = length;
+		this.tableTag = tableTag;
+		this.origin = origin;
+	}
+
+	/**
+	 * Start a table-relative address space, even when several tables share a decoded array.
+	 * @param tag name of the table
+	 * @return a view whose first byte has offset zero within the table
+	 */
+	Bytes asTable(String tag) {
+		return new Bytes(this.data, this.start, this.length, tag, this.start);
+	}
+
+	/**
+	 * Describe a failure relative to the enclosing table or source file.
+	 * @param at position in this view
+	 * @param message reason for rejecting the data
+	 * @return a failure with the original location
+	 */
+	FontDataException invalid(int at, String message) {
+		long offset = (long) this.start - this.origin + at;
+		return new FontDataException(this.tableTag, (at >= 0 && offset <= Integer.MAX_VALUE) ? (int) offset : -1,
+				message);
 	}
 
 	/**
@@ -88,10 +119,9 @@ final class Bytes {
 	 */
 	Bytes part(int offset, int size) {
 		if (offset < 0 || size < 0 || offset > this.length - size) {
-			throw new IllegalArgumentException(
-					"font is cut off: " + size + " bytes at " + offset + " of " + this.length);
+			throw invalid(offset, "Font data is cut off or the requested range is invalid");
 		}
-		return new Bytes(this.data, this.start + offset, size);
+		return new Bytes(this.data, this.start + offset, size, this.tableTag, this.origin);
 	}
 
 	/**
@@ -122,7 +152,7 @@ final class Bytes {
 	Bytes requiredRef32(int at) {
 		Bytes result = ref32(at);
 		if (result == null) {
-			throw new IllegalArgumentException("Missing reference at " + at);
+			throw invalid(at, "Missing reference");
 		}
 		return result;
 	}
@@ -142,10 +172,10 @@ final class Bytes {
 	/**
 	 * Describe a read that would extend beyond this region.
 	 * @param at starting position of the attempted read
-	 * @return an exception identifying the position and the available length
+	 * @return an exception identifying the attempted read
 	 */
 	private IllegalArgumentException cutOff(int at) {
-		return new IllegalArgumentException("font is cut off: byte " + at + " of " + this.length);
+		return invalid(at, "Font data is cut off");
 	}
 
 	/**
@@ -204,7 +234,7 @@ final class Bytes {
 	int u32(int at) {
 		int value = i32(at);
 		if (value < 0) {
-			throw new IllegalArgumentException("number too large at byte " + at);
+			throw invalid(at, "Number too large");
 		}
 		return value;
 	}
@@ -247,7 +277,13 @@ final class Bytes {
 	 * @return the identifier as stored in the font
 	 */
 	String tag(int at) {
-		return "" + (char) u8(at) + (char) u8(at + 1) + (char) u8(at + 2) + (char) u8(at + 3);
+		String tag = "" + (char) u8(at) + (char) u8(at + 1) + (char) u8(at + 2) + (char) u8(at + 3);
+		for (int i = 0; i < tag.length(); i++) {
+			if (tag.charAt(i) < ' ' || tag.charAt(i) > '~') {
+				throw invalid(at + i, "Invalid OpenType tag");
+			}
+		}
+		return tag;
 	}
 
 	/**

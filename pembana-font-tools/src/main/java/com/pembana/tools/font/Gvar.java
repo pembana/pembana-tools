@@ -73,7 +73,7 @@ final class Gvar {
 		double[] sumY = new double[n];
 		tuples(this.table, in, this.at, n, (points, dx, dy, share) -> {
 			if (dy == null) {
-				throw new IllegalArgumentException("Missing vertical deltas");
+				throw in.invalid(0, "Missing vertical deltas");
 			}
 			add(outline, points, dx, dy, share, sumX, sumY);
 		});
@@ -92,14 +92,14 @@ final class Gvar {
 	 */
 	static double[] controlDeltas(Bytes cvar, double[] at, int n) {
 		if (cvar.i32(0) != 0x10000) {
-			throw new IllegalArgumentException("Unsupported cvar version");
+			throw cvar.invalid(0, "Unsupported cvar version");
 		}
 		double[] sum = new double[n];
 		tuples(null, cvar, at, n, (points, dx, dy, share) -> {
 			for (int i = 0; i < dx.length; i++) {
 				int index = (points != null) ? points[i] : i;
 				if (index >= n) {
-					throw new IllegalArgumentException("Invalid cvar index");
+					throw cvar.invalid(-1, "Invalid cvar index");
 				}
 				sum[index] += share * dx[i];
 			}
@@ -131,7 +131,7 @@ final class Gvar {
 			TupleHeader current = readHeader(table, in, at, axes, header);
 			header = current.end();
 			if (header > offset) {
-				throw new IllegalArgumentException("Overlapping tuple header and data");
+				throw in.invalid(offset, "Overlapping tuple header and data");
 			}
 			current.apply(in.part(start, current.size()), shared, n, cvar, tuple);
 			start += current.size();
@@ -161,7 +161,7 @@ final class Gvar {
 		}
 		else {
 			if (table == null) {
-				throw new IllegalArgumentException("Missing cvar peak");
+				throw in.invalid(header - 2, "Missing cvar peak");
 			}
 			peak = table;
 			peakAt = table.u32(8) + 2 * axes * (index & 0xFFF);

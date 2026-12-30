@@ -76,7 +76,15 @@ public final class Convert {
 			}
 		}
 		FontLimits limits = new FontLimits(maxInput, maxDecoded);
-		byte[] result = StaticFont.instantiate(readSource(input, limits), axes, advances, limits);
+		byte[] result;
+		try {
+			result = StaticFont.instantiate(readSource(input, limits), axes, advances, limits);
+		}
+		catch (FontFormatException ex) {
+			logger.log(System.Logger.Level.ERROR, "Cannot convert " + input + ". " + ex.getMessage());
+			System.exit(1);
+			return;
+		}
 		Path target = Path.of(args[1]);
 		Files.write(target, result, StandardOpenOption.CREATE_NEW);
 		logger.log(System.Logger.Level.INFO, () -> "Wrote " + target + " (" + result.length + " bytes)");

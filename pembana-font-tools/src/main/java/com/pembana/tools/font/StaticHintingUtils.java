@@ -61,7 +61,7 @@ abstract class StaticHintingUtils {
 		if (cvar != null) {
 			byte[] cvt = out.get("cvt ");
 			if (cvt == null || (cvt.length & 1) != 0) {
-				throw new IllegalArgumentException("cvar needs a valid control value table");
+				throw new FontDataException("cvt ", -1, "cvar needs a valid control value table");
 			}
 			ByteBuffer values = ByteBuffer.wrap(cvt);
 			double[] deltas = Gvar.controlDeltas(cvar, normalized, cvt.length / 2);
@@ -151,7 +151,7 @@ abstract class StaticHintingUtils {
 			}
 			int length = pushLength(code, at, op);
 			if (length > code.length() - at) {
-				throw new IllegalArgumentException("Truncated TrueType PUSH");
+				throw code.invalid(at - 1, "Truncated TrueType PUSH");
 			}
 			at += length;
 		}

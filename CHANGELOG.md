@@ -4,6 +4,9 @@
 
 ### Added
 
+- [`FontFormatException`](pembana-font-tools/README.md#handle-invalid-fonts)
+  reports malformed or unsupported fonts with the failing stage and any known
+  table or byte offset. Existing `IllegalArgumentException` handlers still work.
 - Pembana Font Tools converts trusted variable WOFF2, TTF and OTF fonts to
   static TTF or OTF faces. The Java API and command line require Java 21 or later.
 - A prepared font can be reused across threads to generate multiple styles.

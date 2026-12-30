@@ -93,8 +93,17 @@ final class StaticLayout {
 	 */
 	static void freeze(double[] values, Map<String, byte[]> tables) {
 		int[] coords = java.util.Arrays.stream(values).mapToInt((v) -> VariationUtils.round(v * 16384)).toArray();
-		tables.computeIfPresent("GSUB", (tag, data) -> selectFeatures(ByteBuffer.wrap(data), coords));
-		tables.computeIfPresent("GPOS", (tag, data) -> selectFeatures(ByteBuffer.wrap(data), coords));
+		for (String tag : new String[] { "GSUB", "GPOS" }) {
+			byte[] data = tables.get(tag);
+			if (data != null) {
+				try {
+					tables.put(tag, selectFeatures(ByteBuffer.wrap(data), coords));
+				}
+				catch (RuntimeException ex) {
+					throw FontFormatException.at(FontFormatException.Stage.INSTANTIATION, tag, ex);
+				}
+			}
+		}
 		ByteBuffer pos = tables.containsKey("GPOS") ? ByteBuffer.wrap(tables.get("GPOS")) : null;
 		if (tables.containsKey("BASE")) {
 			freezeBaselines(tables.get("BASE"), values);
@@ -106,7 +115,7 @@ final class StaticLayout {
 		if (defs.getInt(0) != 0x00010003 || defs.getInt(14) == 0) {
 			return;
 		}
-		VariationStore store = new VariationStore(new Bytes(defs.array()).requiredRef32(14), values);
+		VariationStore store = new VariationStore(new Bytes(defs.array()).asTable("GDEF").requiredRef32(14), values);
 		if (pos != null) {
 			StaticLayout layout = new StaticLayout(store, pos);
 			layout.rewriteLookups();
@@ -148,7 +157,7 @@ final class StaticLayout {
 		if (buffer.getInt(8) == 0) {
 			return;
 		}
-		StaticLayout layout = new StaticLayout(new VariationStore(new Bytes(table).requiredRef32(8), values), buffer);
+		StaticLayout layout = new StaticLayout(new VariationStore(new Bytes(table).asTable("BASE").requiredRef32(8), values), buffer);
 		for (int at : new int[] { 4, 6 }) {
 			int axis = word(buffer, at);
 			if (axis == 0) {

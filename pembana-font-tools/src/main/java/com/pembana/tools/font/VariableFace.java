@@ -76,21 +76,18 @@ final class VariableFace {
 	 * space every glyph in this face.
 	 * @param tables decoded source tables
 	 * @param axes available axes in font order
-	 * @param requested settings by axis tag
+	 * @param requested validated settings by axis tag
 	 * @param policy rule for selecting horizontal advances
 	 */
-	VariableFace(Tables tables, List<Axis> axes, Map<String, ? extends Number> requested, StaticFont.Advances policy) {
+	VariableFace(Tables tables, List<Axis> axes, Map<String, Double> requested, StaticFont.Advances policy) {
 		this.policy = policy;
 		this.tables = tables;
 		this.axes = axes;
-		this.values = validatedValues(axes, requested);
+		this.values = requested;
 		double[] at = VariationUtils.normalized(axes, tables.get("avar"), this.values);
 		this.normalized = (at.length == 0) ? new double[axes.size()] : at;
 		this.metrics = new Metrics(tables.need("hhea"), tables.need("hmtx"), tables.need("maxp").u16(4));
 		this.vertical = Metrics.heights(tables, this.metrics.glyphCount());
-		if (tables.has("vhea") != tables.has("vmtx") || (tables.has("vhea") && this.vertical == null)) {
-			throw new IllegalArgumentException("Broken vertical metrics");
-		}
 		this.heights = metricVariations(tables, "VVAR", at);
 		Gvar changes = (at.length > 0 && tables.has("gvar")) ? new Gvar(tables.need("gvar"), at) : null;
 		if (tables.has("CFF2")) {
@@ -113,7 +110,7 @@ final class VariableFace {
 	 * @param requested values chosen by the caller
 	 * @return validated values sorted by tag
 	 */
-	private static Map<String, Double> validatedValues(List<Axis> axes, Map<String, ? extends Number> requested) {
+	static Map<String, Double> validatedValues(List<Axis> axes, Map<String, ? extends Number> requested) {
 		Map<String, Double> coordinates = new TreeMap<>();
 		for (Map.Entry<String, ? extends Number> entry : requested.entrySet()) {
 			if (entry.getKey() == null) {

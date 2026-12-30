@@ -110,8 +110,7 @@ abstract class VariationUtils {
 	private static void mapAxes(Bytes avar, double[] result) {
 		int version = avar.u16(0);
 		if (version != 1 && version != 2) {
-			throw new IllegalArgumentException(
-					"font has a table 'avar' of version " + version + ", which is not supported");
+			throw avar.invalid(0, "Unsupported avar version " + version);
 		}
 		int at = 8;
 		int n = Math.min(result.length, avar.u16(6));

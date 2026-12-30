@@ -47,6 +47,7 @@ import org.jspecify.annotations.Nullable;
  * @author Gunnar Hillert
  * @since 1.0
  * @see Axis
+ * @see FontFormatException
  */
 public final class StaticFont {
 
@@ -68,18 +69,25 @@ public final class StaticFont {
 		requireArgument(source, "Source");
 		requireArgument(limits, "Limits").checkInput(source.length);
 		// Decoding WOFF2 already creates owned storage. Only SFNT views retain the input.
-		if (Woff2Utils.matches(source)) {
-			this.tables = Woff2Utils.decode(source, limits);
+		boolean woff2 = Woff2Utils.matches(source);
+		try {
+			this.tables = woff2 ? Woff2Utils.decode(source, limits) : new Tables(source, limits, snapshot);
+			if (this.tables.has("CFF2") == this.tables.has("glyf")) {
+				throw new IllegalArgumentException("Expected variable TrueType or CFF2 outlines");
+			}
 		}
-		else {
-			this.tables = new Tables(source, limits, snapshot);
+		catch (RuntimeException ex) {
+			throw FontFormatException.at(woff2 ? FontFormatException.Stage.WOFF2 : FontFormatException.Stage.SFNT,
+					null, ex);
 		}
-		if (this.tables.has("CFF2") == this.tables.has("glyf")) {
-			throw new IllegalArgumentException("Expected variable TrueType or CFF2 outlines");
+		try {
+			this.axes = VariationUtils.axes(this.tables.need("fvar"));
+			if (this.axes.isEmpty()) {
+				throw new IllegalArgumentException("Expected a variable font");
+			}
 		}
-		this.axes = VariationUtils.axes(this.tables.need("fvar"));
-		if (this.axes.isEmpty()) {
-			throw new IllegalArgumentException("Expected a variable font");
+		catch (RuntimeException ex) {
+			throw FontFormatException.at(FontFormatException.Stage.VARIATIONS, "fvar", ex);
 		}
 	}
 
@@ -89,7 +97,8 @@ public final class StaticFont {
 	 * font.
 	 * @param source the contents of one variable WOFF2, TTF or OTF font
 	 * @return a reusable, thread-safe exporter
-	 * @throws IllegalArgumentException for invalid input or exceeded limits
+	 * @throws FontFormatException for malformed or unsupported font data
+	 * @throws IllegalArgumentException for invalid arguments or exceeded limits
 	 */
 	public static StaticFont prepare(byte[] source) {
 		return prepare(source, FontLimits.DEFAULT);
@@ -100,7 +109,8 @@ public final class StaticFont {
 	 * @param source the contents of one variable WOFF2, TTF or OTF font
 	 * @param limits byte limits applied once during preparation
 	 * @return a reusable, thread-safe exporter
-	 * @throws IllegalArgumentException for invalid inputs or exceeded limits
+	 * @throws FontFormatException for malformed or unsupported font data
+	 * @throws IllegalArgumentException for invalid arguments or exceeded limits
 	 */
 	public static StaticFont prepare(byte[] source, FontLimits limits) {
 		return new StaticFont(source, limits, true);
@@ -111,7 +121,8 @@ public final class StaticFont {
 	 * @param source the contents of one variable WOFF2, TTF or OTF font
 	 * @param axes design coordinates keyed by four-character tags
 	 * @return a new TTF or OTF byte array
-	 * @throws IllegalArgumentException for invalid inputs or exceeded limits
+	 * @throws FontFormatException for malformed or unsupported font data
+	 * @throws IllegalArgumentException for invalid arguments or exceeded limits
 	 * @throws IOException if writing the glyph data fails
 	 * @see #prepare(byte[])
 	 */
@@ -125,7 +136,8 @@ public final class StaticFont {
 	 * @param axes design coordinates keyed by four-character tags
 	 * @param advances the preferred source of horizontal advances
 	 * @return a new TTF or OTF byte array
-	 * @throws IllegalArgumentException for invalid inputs or exceeded limits
+	 * @throws FontFormatException for malformed or unsupported font data
+	 * @throws IllegalArgumentException for invalid arguments or exceeded limits
 	 * @throws IOException if writing the glyph data fails
 	 */
 	public static byte[] instantiate(byte[] source, Map<String, ? extends Number> axes, Advances advances)
@@ -140,7 +152,8 @@ public final class StaticFont {
 	 * @param advances the preferred source of horizontal advances
 	 * @param limits byte limits for loading the source
 	 * @return a new TTF or OTF byte array
-	 * @throws IllegalArgumentException for invalid inputs or exceeded limits
+	 * @throws FontFormatException for malformed or unsupported font data
+	 * @throws IllegalArgumentException for invalid arguments or exceeded limits
 	 * @throws IOException if writing the glyph data fails
 	 */
 	public static byte[] instantiate(byte[] source, Map<String, ? extends Number> axes, Advances advances,
@@ -172,7 +185,8 @@ public final class StaticFont {
 	 * Export a face using the default advance widths.
 	 * @param axes design coordinates, with defaults for omitted axes
 	 * @return a new static font in the format reported by {@link #getOutputFormat()}
-	 * @throws IllegalArgumentException for invalid coordinates or unsupported font data
+	 * @throws FontFormatException for malformed or unsupported font data encountered during export
+	 * @throws IllegalArgumentException for invalid arguments or coordinates
 	 * @throws IOException if writing the glyph data fails
 	 */
 	public byte[] instantiate(Map<String, ? extends Number> axes) throws IOException {
@@ -186,13 +200,21 @@ public final class StaticFont {
 	 * @param axes design coordinates, with defaults for omitted axes
 	 * @param advances the preferred source of horizontal advances
 	 * @return a new static font in the format reported by {@link #getOutputFormat()}
-	 * @throws IllegalArgumentException for invalid inputs or unsupported font data
+	 * @throws FontFormatException for malformed or unsupported font data encountered during export
+	 * @throws IllegalArgumentException for invalid arguments or coordinates
 	 * @throws IOException if writing the glyph data fails
 	 */
 	public byte[] instantiate(Map<String, ? extends Number> axes, Advances advances) throws IOException {
 		requireArgument(axes, "Axes");
 		requireArgument(advances, "Advances");
-		return export(new VariableFace(this.tables, this.axes, axes, advances));
+		// Reading a caller's map and Number values is not part of parsing the font.
+		Map<String, Double> values = VariableFace.validatedValues(this.axes, axes);
+		try {
+			return export(new VariableFace(this.tables, this.axes, values, advances));
+		}
+		catch (RuntimeException ex) {
+			throw FontFormatException.at(FontFormatException.Stage.INSTANTIATION, null, ex);
+		}
 	}
 
 	/**
@@ -236,8 +258,14 @@ public final class StaticFont {
 			for (int i = 0; i < widths.length; i++) {
 				widths[i] = face.advance(i, null);
 			}
-			StaticCffUtils.Result cff = StaticCffUtils.freeze(face.tables.need("CFF2"), face.normalized,
-					face.tables.need("head").u16(18), widths, ps);
+			StaticCffUtils.Result cff;
+			try {
+				cff = StaticCffUtils.freeze(face.tables.need("CFF2"), face.normalized, face.tables.need("head").u16(18),
+						widths, ps);
+			}
+			catch (RuntimeException ex) {
+				throw FontFormatException.at(FontFormatException.Stage.INSTANTIATION, "CFF2", ex);
+			}
 			tables.put("CFF ", cff.cff());
 			tables.put("maxp", ByteBuffer.allocate(6).putInt(0x5000).putShort(unsigned(widths.length)).array());
 			byte[] post = java.util.Arrays.copyOf(tables.get("post"), 32);
@@ -309,7 +337,10 @@ public final class StaticFont {
 		double weight = face.weight();
 		boolean italic = face.italic();
 		writeStyleFlags(tables, (int) Math.round(weight), italic, face.axisValues().get("wdth"));
-		String family = requireArgument(face.family(), "Font family name");
+		String family = face.family();
+		if (family == null) {
+			throw new FontDataException("name", -1, "Missing font family name");
+		}
 		String style = styleName(face.axisValues(), weight, italic);
 		String full = family + " " + style;
 		String ps = (family + "-" + style).replaceAll("[^a-zA-Z0-9-]", "");

@@ -68,11 +68,11 @@ abstract class Woff2Utils {
 		Stream in = new Stream(file).skip(4);
 		int flavor = in.i32();
 		if (flavor == COLLECTION) {
-			throw new IllegalArgumentException("WOFF2 collections are unsupported");
+			throw new FontDataException(null, 4, "WOFF2 collections are unsupported");
 		}
-		Tables tables = new Tables(flavor);
+		Tables tables = new Tables(flavor, 4);
 		if (in.size() != file.length) {
-			throw new IllegalArgumentException("Invalid WOFF2 file length");
+			throw new FontDataException(null, 8, "Invalid WOFF2 file length");
 		}
 		int n = in.u16();
 		in.skip(2);
@@ -84,7 +84,7 @@ abstract class Woff2Utils {
 		limits.checkDecoded(sfntSize);
 		// Every entry needs at least flags and one length byte, before the compressed data.
 		if (file.length - in.at(packed) - packed < 2 * n) {
-			throw new IllegalArgumentException("Truncated WOFF2 directory");
+			throw new FontDataException(null, in.at(0), "Truncated WOFF2 directory");
 		}
 		String[] tags = new String[n];
 		int[] sizes = new int[n];
@@ -100,7 +100,18 @@ abstract class Woff2Utils {
 			sizes[i] = transforms.readLength(in, tags[i], flags >>> 6, original);
 			total += sizes[i];
 		}
-		Bytes data = new Bytes(BrotliDecoder.decompress(file, in.at(packed), packed, total, limits));
+		if (total > limits.maxDecodedBytes()) {
+			throw new FontLimits.Exceeded("Brotli stream exceeds font byte limits");
+		}
+		int compressedOffset = in.at(packed);
+		Bytes data;
+		try {
+			data = new Bytes(BrotliDecoder.decompress(file, compressedOffset, packed, total, limits));
+		}
+		catch (IllegalArgumentException ex) {
+			throw new FontFormatException(FontFormatException.Stage.WOFF2, null, compressedOffset, "Invalid Brotli stream",
+					ex);
+		}
 		int at = 0;
 		for (int i = 0; i < n; i++) {
 			tables.add(tags[i], data.part(at, sizes[i]));
@@ -154,7 +165,7 @@ abstract class Woff2Utils {
 			}
 			else if (version == 0 && tag.equals("loca")) {
 				if (!this.outlines || in.base128() != 0) {
-					throw new IllegalArgumentException("Invalid transformed loca entry");
+					throw new FontDataException("loca", -1, "Invalid transformed loca entry");
 				}
 				this.locaLength = original;
 				return 0;
@@ -163,7 +174,7 @@ abstract class Woff2Utils {
 				this.metrics = true;
 			}
 			else {
-				throw new IllegalArgumentException("Unknown transform version " + version + " for " + tag);
+				throw new FontDataException(tag, -1, "Unknown transform version " + version);
 			}
 			return in.base128();
 		}
@@ -185,7 +196,7 @@ abstract class Woff2Utils {
 				remaining -= tables.entry("glyf").length() + tables.entry("loca").length();
 				byte[] head = tables.copy("head");
 				if (head.length < 52) {
-					throw new IllegalArgumentException("Truncated head");
+					throw new FontDataException("head", 50, "Truncated head");
 				}
 				// Reconstructed offsets are always long, even if the source used short offsets.
 				head[50] = 0;

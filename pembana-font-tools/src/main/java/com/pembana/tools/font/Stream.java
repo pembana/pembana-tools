@@ -59,7 +59,7 @@ final class Stream {
 	 */
 	int at(int n) {
 		if (n < 0 || n > this.data.length() - this.at) {
-			throw new IllegalArgumentException("Truncated WOFF2");
+			throw this.data.invalid(this.at, "Truncated WOFF2");
 		}
 		return this.at;
 	}
@@ -160,7 +160,7 @@ final class Stream {
 				return value;
 			}
 		}
-		throw new IllegalArgumentException("WOFF2 font has a malformed number");
+		throw this.data.invalid(this.at - 1, "WOFF2 font has a malformed number");
 	}
 
 	/**

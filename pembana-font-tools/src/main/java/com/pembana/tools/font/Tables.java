@@ -43,10 +43,11 @@ final class Tables {
 	/**
 	 * Check the format of a single font before starting an empty table directory.
 	 * @param flavor format identifier from the font header
+	 * @param offset location of that identifier within the file
 	 */
-	Tables(int flavor) {
+	Tables(int flavor, int offset) {
 		if (flavor != 0x10000 && flavor != 0x74727565 && flavor != 0x4f54544f) {
-			throw new IllegalArgumentException("Expected a single OpenType font");
+			throw new FontDataException(null, offset, "Expected a single OpenType font");
 		}
 	}
 
@@ -66,7 +67,7 @@ final class Tables {
 	 * @param snapshot whether to keep a private copy for later use
 	 */
 	Tables(byte[] source, FontLimits limits, boolean snapshot) {
-		this(new Bytes(source).i32(0));
+		this(new Bytes(source).i32(0), 0);
 		limits.checkDecoded(source.length);
 		Bytes in = new Bytes(source);
 		int count = in.u16(4);
@@ -94,8 +95,8 @@ final class Tables {
 	 * @param data table contents
 	 */
 	void add(String tag, Bytes data) {
-		if (this.byTag.putIfAbsent(tag, data) != null) {
-			throw new IllegalArgumentException("Duplicate table " + tag);
+		if (this.byTag.putIfAbsent(tag, data.asTable(tag)) != null) {
+			throw new FontDataException(tag, -1, "Duplicate table");
 		}
 	}
 
@@ -105,8 +106,8 @@ final class Tables {
 	 * @param data replacement contents
 	 */
 	void replace(String tag, byte[] data) {
-		if (this.byTag.replace(tag, new Bytes(data)) == null) {
-			throw new IllegalArgumentException("Missing table " + tag);
+		if (this.byTag.replace(tag, new Bytes(data).asTable(tag)) == null) {
+			throw new FontDataException(tag, -1, "Missing table");
 		}
 	}
 
@@ -137,7 +138,7 @@ final class Tables {
 	Bytes entry(String tag) {
 		Bytes data = this.byTag.get(tag);
 		if (data == null) {
-			throw new IllegalArgumentException("Missing table " + tag);
+			throw new FontDataException(tag, -1, "Missing table");
 		}
 		return data;
 	}
@@ -162,7 +163,7 @@ final class Tables {
 	Bytes need(String tag) {
 		Bytes table = get(tag);
 		if (table == null) {
-			throw new IllegalArgumentException("font has no table '" + tag + "'");
+			throw new FontDataException(tag, -1, "Missing or empty required table");
 		}
 		return table;
 	}

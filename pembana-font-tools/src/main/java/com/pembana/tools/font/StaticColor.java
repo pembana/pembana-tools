@@ -90,7 +90,7 @@ final class StaticColor {
 			data.copyTo(copy, 0);
 			if (tag.equals("COLR")) {
 				if (data.u16(0) > 1) {
-					throw new IllegalArgumentException("Unsupported COLR version");
+					throw data.invalid(0, "Unsupported COLR version");
 				}
 				if (data.u16(0) == 1 && data.u32(30) != 0) {
 					copy = new StaticColor(data, normalized, copy).freeze();

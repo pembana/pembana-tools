@@ -82,7 +82,7 @@ final class Output extends java.io.ByteArrayOutputStream {
 	 */
 	private void grow(int length) {
 		if (length > this.limit - this.count) {
-			throw new IllegalArgumentException("Restored table exceeds decoded font limit");
+			throw new FontLimits.Exceeded("Restored table exceeds decoded font limit");
 		}
 		int capacity = (int) Math.min(this.limit, this.buf.length * 2L);
 		this.buf = Arrays.copyOf(this.buf, Math.max(capacity, this.count + length));

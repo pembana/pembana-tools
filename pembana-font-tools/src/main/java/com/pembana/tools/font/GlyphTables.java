@@ -60,7 +60,7 @@ final class GlyphTables {
 		checkLocations(locaLength, n, in.u16());
 		int offsets = 4 * (n + 1);
 		if (offsets > maxBytes) {
-			throw new IllegalArgumentException("Restored loca exceeds decoded font limit");
+			throw new FontLimits.Exceeded("Restored loca exceeds decoded font limit");
 		}
 		int[] sizes = new int[7];
 		for (int i = 0; i < 7; i++) {
@@ -99,7 +99,7 @@ final class GlyphTables {
 	 * @return an exception describing the malformed glyphs
 	 */
 	private static IllegalArgumentException broken() {
-		return new IllegalArgumentException("WOFF2 font has broken outlines");
+		return new FontDataException("glyf", -1, "WOFF2 font has broken outlines");
 	}
 
 	/**
@@ -361,7 +361,7 @@ final class GlyphTables {
 	 */
 	private static void checkLocations(int length, int count, int format) {
 		if (format > 1 || length != (count + 1) * ((format == 0) ? 2 : 4)) {
-			throw new IllegalArgumentException("Invalid WOFF2 loca length or offset format");
+			throw new FontDataException("loca", -1, "Invalid WOFF2 loca length or offset format");
 		}
 	}
 
@@ -398,11 +398,11 @@ final class GlyphTables {
 		Bytes table = tables.need("hmtx");
 		int flags = table.u8(0);
 		if (flags < 1 || flags > 3 || full < 1 || full > n) {
-			throw new IllegalArgumentException("WOFF2 font has a broken table 'hmtx'");
+			throw new FontDataException("hmtx", -1, "WOFF2 font has a broken table 'hmtx'");
 		}
 		int size = 2 * (n + full);
 		if (size > maxBytes) {
-			throw new IllegalArgumentException("Restored hmtx exceeds decoded font limit");
+			throw new FontLimits.Exceeded("Restored hmtx exceeds decoded font limit");
 		}
 		Stream bearings = new Stream(table).skip(1 + 2 * full);
 		int[] left = (glyphs != null) ? glyphs.left : readLeftBounds(tables, n);
@@ -415,7 +415,7 @@ final class GlyphTables {
 			out.u16(((flags & mask) == 0) ? bearings.i16() : left[i]);
 		}
 		if (bearings.at(0) != table.length()) {
-			throw new IllegalArgumentException("Unexpected WOFF2 hmtx length");
+			throw table.invalid(bearings.at(0), "Unexpected WOFF2 hmtx length");
 		}
 		return out.toByteArray();
 	}

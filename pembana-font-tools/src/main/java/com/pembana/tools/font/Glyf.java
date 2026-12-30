@@ -110,7 +110,7 @@ final class Glyf {
 	 */
 	private @Nullable Bytes data(int glyph) {
 		if (glyph < 0 || glyph >= this.metrics.glyphCount()) {
-			throw new IllegalArgumentException("font has no glyph " + glyph);
+			throw new FontDataException("glyf", -1, "font has no glyph " + glyph);
 		}
 		return data(this.outlines, this.loca, this.longOffsets, glyph);
 	}
@@ -127,7 +127,7 @@ final class Glyf {
 		int from = longOffsets ? loca.u32(4 * glyph) : 2 * loca.u16(2 * glyph);
 		int to = longOffsets ? loca.u32(4 * glyph + 4) : 2 * loca.u16(2 * glyph + 2);
 		if (to < from || to > glyf.length()) {
-			throw new IllegalArgumentException("Bad glyph location");
+			throw loca.invalid((longOffsets ? 4 : 2) * (glyph + 1), "Bad glyph location");
 		}
 		return (to == from) ? null : glyf.part(from, to - from);
 	}
@@ -141,7 +141,7 @@ final class Glyf {
 	 */
 	private Points points(int glyph, int depth) {
 		if (depth > DEEPEST) {
-			throw new IllegalArgumentException("glyph " + glyph + " contains itself");
+			throw new FontDataException("glyf", -1, "glyph " + glyph + " contains itself");
 		}
 		// Composite glyphs can reference the same accent or base many times. Cache only
 		// simple glyphs so recursion checks still apply to every compound glyph.
@@ -201,7 +201,7 @@ final class Glyf {
 		for (int i = 0; i < contours; i++) {
 			outline.ends[i] = in.u16(HEADER_SIZE + 2 * i);
 			if (outline.ends[i] < previous || outline.ends[i] >= n) {
-				throw new IllegalArgumentException("contours of glyph " + glyph + " are broken");
+				throw in.invalid(HEADER_SIZE + 2 * i, "contours of glyph " + glyph + " are broken");
 			}
 			previous = outline.ends[i];
 		}
@@ -413,7 +413,7 @@ final class Glyf {
 			int own = wide ? in.u16(at + 6) : in.u8(at + 5);
 			if (to >= pos || own >= part.size()) {
 
-				throw new IllegalArgumentException("a glyph is joined at a point that is not there");
+				throw new FontDataException("glyf", -1, "a glyph is joined at a point that is not there");
 			}
 			dx = destination.x[to] - destination.x[pos + own];
 			dy = destination.y[to] - destination.y[pos + own];
