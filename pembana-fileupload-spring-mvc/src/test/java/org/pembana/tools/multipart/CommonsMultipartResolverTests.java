@@ -161,9 +161,7 @@ class CommonsMultipartResolverTests {
 			resolver.setMaxUploadSize(1000);
 			resolver.setMaxInMemorySize(100);
 			resolver.setDefaultEncoding("UTF-8");
-			if (lazy) {
-				resolver.setResolveLazily(false);
-			}
+			resolver.setResolveLazily(lazy);
 			resolver.setServletContext(Objects.requireNonNull(wac.getServletContext()));
 			assertThat(resolver.getFileUpload().getMaxSize()).isEqualTo(1000);
 			assertThat(diskFactory(resolver).getThreshold()).isEqualTo(100);
@@ -173,10 +171,14 @@ class CommonsMultipartResolverTests {
 			UploadRequest originalRequest = upload(false);
 			originalRequest.addParameter("getField", "getValue");
 			assertThat(resolver.isMultipart(originalRequest)).isTrue();
-			MultipartHttpServletRequest request = resolver.resolveMultipart(originalRequest);
+			var request = (AbstractMultipartHttpServletRequest) resolver.resolveMultipart(originalRequest);
+			assertThat(request.isResolved()).isEqualTo(!lazy);
+			assertThat(originalRequest.reads()).isEqualTo(lazy ? 0 : 1);
 
 			doTestParameters(request);
+			assertThat(request.isResolved()).isTrue();
 			doTestFiles(request);
+			assertThat(originalRequest.reads()).isOne();
 			resolver.cleanupMultipart(request);
 
 			// Bind a fresh, disk-backed upload so we can observe deletion of every item.
