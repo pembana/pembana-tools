@@ -1,34 +1,37 @@
 # Pembana™ Tools
 
 [![Maven CI](https://github.com/pembana/pembana-tools/actions/workflows/maven.yml/badge.svg?branch=main)](https://github.com/pembana/pembana-tools/actions/workflows/maven.yml)
-[![Maven Central](https://img.shields.io/maven-central/v/com.pembana.tools/pembana-font-tools)](https://central.sonatype.com/artifact/com.pembana.tools/pembana-font-tools)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-green)](LICENSE)
 
 Independent Java libraries for Pembana and other applications. The root
 [`pembana-tools` POM](pom.xml) manages the build and module versions.
 Each library has its own JAR.
 
-| Artifact in `com.pembana.tools` | Purpose |
+| Artifact in `org.pembana.tools` | Purpose |
 | --- | --- |
 | [`pembana-font-tools`](pembana-font-tools/README.md) | Convert variable WOFF2, TTF and OTF fonts to static TTF or OTF faces in pure Java. |
 
 ## Use in another Maven project
 
-To use the first milestone of Pembana Font Tools from
-[Maven Central](https://central.sonatype.com/artifact/com.pembana.tools/pembana-font-tools),
-add this dependency to your `pom.xml`. The library requires Java 21 or later
-and uses only `java.base` at runtime.
+Build the current development version with `./mvnw clean install` from the
+repository root, then add this dependency to your `pom.xml`. The library
+requires Java 21 or later and uses only `java.base` at runtime.
 
 ```xml
 <dependency>
-    <groupId>com.pembana.tools</groupId>
+    <groupId>org.pembana.tools</groupId>
     <artifactId>pembana-font-tools</artifactId>
-    <version>1.0.0-M1</version>
+    <version>1.0.0-SNAPSHOT</version>
 </dependency>
 ```
 
+**Upgrading from M1.** Change the Maven group ID to `org.pembana.tools` and
+update imports to `org.pembana.tools.font`. For modular applications, update
+the [module declaration](pembana-font-tools/README.md#use-the-java-module) too.
+The artifact ID stays `pembana-font-tools`.
+
 Use the [fluent builder](pembana-font-tools/README.md#export-a-face) for most
-conversions. Import `StaticFont` and `FontWeight` from `com.pembana.tools.font`.
+conversions. Import `StaticFont` and `FontWeight` from `org.pembana.tools.font`.
 This example loads a trusted Figtree font once and builds two TTF byte arrays.
 
 ```java
@@ -44,7 +47,7 @@ a weight, width or other setting. If you already have a
 pass it directly to `font.instantiate(axes)`.
 
 **API stability.** The public API may change between milestones before
-`1.0.0`. If you try M1, please [tell us](https://github.com/pembana/pembana-tools/issues)
+`1.0.0`. Please [tell us](https://github.com/pembana/pembana-tools/issues)
 which fonts and applications you use and where you run into trouble.
 
 ## Build
@@ -66,10 +69,6 @@ java -jar pembana-font-tools/target/pembana-font-tools-1.0.0-SNAPSHOT.jar \
     pembana-font-tools/src/test/resources/fixtures/figtree/Figtree-Variable.woff2 \
     pembana-font-tools/target/Figtree-Bold.ttf wght=700
 ```
-
-To try local changes in another project, run `./mvnw clean install` from
-the repository root and use the version from the [root POM](pom.xml)
-(`1.0.0-SNAPSHOT` on `main`) in the dependency above.
 
 See the [build and contribution guide](CONTRIBUTING.md), [release guide](docs/releasing.md)
 and [changelog](CHANGELOG.md).

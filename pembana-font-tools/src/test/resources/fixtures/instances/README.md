@@ -1,6 +1,6 @@
 # Independent font instance references
 
-[FontReferenceTests](../../../java/com/pembana/tools/font/FontReferenceTests.java)
+[FontReferenceTests](../../../java/org/pembana/tools/font/FontReferenceTests.java)
 exports 15 locations with both `STATIC` and `HVAR`. The 30 cases run in the
 normal Maven test suite on JDK 21 and 25. They use the committed
 [glyph measurements](glyphs.csv) and local fonts. CI needs neither Python nor

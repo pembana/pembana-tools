@@ -19,5 +19,5 @@ for source in "$google"/java/org/brotli/dec/*.java; do
   [[ ${source##*/} == *Test*.java ]] || sources+=("$source")
 done
 javac --release 21 -cp "$jar" -d "$work" "${sources[@]}" \
-  "$(dirname "$0")/com/pembana/tools/font/internal/brotli/CompareBrotli.java"
-java -cp "$work:$jar" com.pembana.tools.font.internal.brotli.CompareBrotli "$work/brotli" "$work"
+  "$(dirname "$0")/org/pembana/tools/font/internal/brotli/CompareBrotli.java"
+java -cp "$work:$jar" org.pembana.tools.font.internal.brotli.CompareBrotli "$work/brotli" "$work"

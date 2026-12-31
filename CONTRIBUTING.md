@@ -20,7 +20,7 @@ Use a full suite for coverage. The font tests include all required fixtures.
 To exercise another copy of the same Figtree files, set `-Dfigtree.dir` to their
 absolute directory.
 
-The [OpenPDF tests](pembana-font-tools/src/test/java/com/pembana/tools/font/OpenPdfFigtreeTests.java)
+The [OpenPDF tests](pembana-font-tools/src/test/java/org/pembana/tools/font/OpenPdfFigtreeTests.java)
 generate regular, bold, italic and bold italic Figtree faces from the bundled
 WOFF2 files. They reopen each PDF to check the embedded TrueType font, Unicode
 text and glyph widths. OpenPDF is a test dependency only.

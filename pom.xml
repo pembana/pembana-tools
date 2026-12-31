@@ -3,7 +3,7 @@
 		xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd"
 		child.project.url.inherit.append.path="false">
 	<modelVersion>4.0.0</modelVersion>
-	<groupId>com.pembana.tools</groupId>
+	<groupId>org.pembana.tools</groupId>
 	<artifactId>pembana-tools</artifactId>
 	<packaging>pom</packaging>
 	<version>1.0.0-SNAPSHOT</version>
@@ -76,7 +76,7 @@
 	<dependencyManagement>
 		<dependencies>
 			<dependency>
-				<groupId>com.pembana.tools</groupId>
+				<groupId>org.pembana.tools</groupId>
 				<artifactId>pembana-font-tools</artifactId>
 				<version>${project.version}</version>
 			</dependency>

@@ -7,13 +7,13 @@ changing the decoder.
 | File | What it does |
 | --- | --- |
 | [compare.sh](compare.sh) | Checks the Google Brotli revision, builds the upstream C encoder and compiles Google's Java decoder with the comparison driver. |
-| [CompareBrotli.java](com/pembana/tools/font/internal/brotli/CompareBrotli.java) | Generates samples, invokes the encoder and checks each Java decoder against the original bytes. |
+| [CompareBrotli.java](org/pembana/tools/font/internal/brotli/CompareBrotli.java) | Generates samples, invokes the encoder and checks each Java decoder against the original bytes. |
 | [benchmark.sh](benchmark.sh) | Resolves JMH through the [`brotli-benchmark` Maven profile](../../../pom.xml), compiles the benchmark and passes extra arguments to JMH. |
-| [BrotliBenchmark.java](com/pembana/tools/font/internal/brotli/BrotliBenchmark.java) | Loads and validates each input before timing a single Pembana decode into a fresh byte array. |
+| [BrotliBenchmark.java](org/pembana/tools/font/internal/brotli/BrotliBenchmark.java) | Loads and validates each input before timing a single Pembana decode into a fresh byte array. |
 
 The scripts compile these Java files in temporary directories so the upstream
 decoder and benchmark harness stay out of the library. During a regular Maven
-build, [BrotliCompatibilityTests](../java/com/pembana/tools/font/internal/brotli/BrotliCompatibilityTests.java)
+build, [BrotliCompatibilityTests](../java/org/pembana/tools/font/internal/brotli/BrotliCompatibilityTests.java)
 runs [97 offline reference cases](../resources/fixtures/brotli/README.md).
 [CI](../../../../.github/workflows/maven.yml) also runs the comparison.
 Timing runs are optional.

@@ -11,14 +11,14 @@ CFF2 outlines produce an OTF with static CFF1 outlines.
 
 The fluent builder is the recommended way to export one or more faces.
 Prepare a trusted variable font with
-[`StaticFont.prepare`](src/main/java/com/pembana/tools/font/StaticFont.java).
+[`StaticFont.prepare`](src/main/java/org/pembana/tools/font/StaticFont.java).
 Call `style()` to choose settings and `build()` to get a new TTF or OTF byte array.
 
 ```java
 import java.io.IOException;
 
-import com.pembana.tools.font.FontWeight;
-import com.pembana.tools.font.StaticFont;
+import org.pembana.tools.font.FontWeight;
+import org.pembana.tools.font.StaticFont;
 
 class FontExample {
 
@@ -36,7 +36,7 @@ creates an independent `StaticFont.StyleBuilder`. You can share a prepared
 font across threads. Keep each mutable builder on one thread. A builder retains
 its settings after `build()`. If you set an axis more than once, the last value wins.
 
-[`FontWeight`](src/main/java/com/pembana/tools/font/FontWeight.java) names the
+[`FontWeight`](src/main/java/org/pembana/tools/font/FontWeight.java) names the
 nine conventional weights from `THIN` (100) to `BLACK` (900). You can also
 specify intermediate weights such as `font.style().weight(537.5).build()`.
 Choose a weight in the font's supported range.
@@ -76,14 +76,14 @@ custom axis such as `.axis("ROTA", 130)` in the bundled color test font.
 
 Pass a font file path to this example to print its supported axes.
 `getAxes()` returns an unmodifiable map in font order. Each
-[`Axis`](src/main/java/com/pembana/tools/font/Axis.java) gives the minimum,
+[`Axis`](src/main/java/org/pembana/tools/font/Axis.java) gives the minimum,
 default and maximum values.
 
 ```java
 import java.io.IOException;
 import java.nio.file.Path;
 
-import com.pembana.tools.font.StaticFont;
+import org.pembana.tools.font.StaticFont;
 
 class FontAxes {
 
@@ -129,8 +129,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
 
-import com.pembana.tools.font.FontWeight;
-import com.pembana.tools.font.StaticFont;
+import org.pembana.tools.font.FontWeight;
+import org.pembana.tools.font.StaticFont;
 
 class FontSources {
 
@@ -163,7 +163,7 @@ An oversized stream consumes at most one byte beyond the input limit.
 
 ## Handle invalid fonts
 
-[`FontFormatException`](src/main/java/com/pembana/tools/font/FontFormatException.java)
+[`FontFormatException`](src/main/java/org/pembana/tools/font/FontFormatException.java)
 identifies malformed or unsupported font data. It extends `IllegalArgumentException`,
 so existing handlers still catch it. Catch the more specific exception first to
 distinguish a bad font from an unknown axis, an invalid value or a size limit.
@@ -173,9 +173,9 @@ glyphs that the converter reads only when exporting a face.
 ```java
 import java.io.IOException;
 
-import com.pembana.tools.font.FontFormatException;
-import com.pembana.tools.font.FontWeight;
-import com.pembana.tools.font.StaticFont;
+import org.pembana.tools.font.FontFormatException;
+import org.pembana.tools.font.FontWeight;
+import org.pembana.tools.font.StaticFont;
 
 class FontCheck {
 
@@ -206,7 +206,7 @@ continue to propagate as `IOException`.
 
 ## Limit font loading
 
-[FontLimits](src/main/java/com/pembana/tools/font/FontLimits.java) sets two
+[FontLimits](src/main/java/org/pembana/tools/font/FontLimits.java) sets two
 inclusive limits per source. The Java API and CLI use `FontLimits.DEFAULT`
 unless you supply other limits. Both values must be positive byte counts.
 
@@ -244,7 +244,7 @@ exhaust resources, and the converter does not sanitize embedded content.
 ## Use a coordinate map
 
 If your application already stores coordinates in a map, pass it directly
-to `instantiate`. The [`AxisTags`](src/main/java/com/pembana/tools/font/AxisTags.java)
+to `instantiate`. The [`AxisTags`](src/main/java/org/pembana/tools/font/AxisTags.java)
 constants work as keys in both coordinate maps and `font.getAxes()`.
 
 ```java
@@ -262,16 +262,16 @@ accepts source bytes also accepts `FontLimits` after the policy.
 On the module path, add this directive to your application's `module-info.java`.
 
 ```java
-requires com.pembana.tools.font;
+requires org.pembana.tools.font;
 ```
 
 The [module descriptor](src/main/java/module-info.java) exports only
-`com.pembana.tools.font`. The Brotli decoder stays internal. JSpecify is
+`org.pembana.tools.font`. The Brotli decoder stays internal. JSpecify is
 optional at runtime. Applications using the classpath can use the same JAR
 without any module configuration.
 
 If you used the standalone prototype, change imports from `fontinstance` to
-`com.pembana.tools.font`.
+`org.pembana.tools.font`.
 
 ## Command line
 
@@ -309,7 +309,7 @@ java -jar target/pembana-font-tools-1.0.0-SNAPSHOT.jar \
 
 ## Measure repeated conversion
 
-The [benchmark](examples/com/pembana/tools/font/example/MeasureFigtree.java)
+The [benchmark](examples/org/pembana/tools/font/example/MeasureFigtree.java)
 uses a full JDK to measure elapsed time and thread allocation for four styles.
 Run from this module after building.
 Both modes include the work of decoding the input fonts in each batch.
@@ -318,10 +318,10 @@ Both modes include the work of decoding the input fonts in each batch.
 jar=target/pembana-font-tools-1.0.0-SNAPSHOT.jar
 mkdir -p target/bench
 javac --release 21 -cp "$jar" -d target/bench \
-    examples/com/pembana/tools/font/example/MeasureFigtree.java
+    examples/org/pembana/tools/font/example/MeasureFigtree.java
 for mode in single reuse; do
     java -Xms256m -Xmx256m -XX:ActiveProcessorCount=2 -cp "target/bench:$jar" \
-        com.pembana.tools.font.example.MeasureFigtree "$mode" src/test/resources/fixtures/figtree
+        org.pembana.tools.font.example.MeasureFigtree "$mode" src/test/resources/fixtures/figtree
 done
 ```
 
@@ -368,4 +368,4 @@ color handling derive from [Calpano/font-engine](https://github.com/Calpano/font
 The adapted files retain their upstream notices. The public API and static
 export code handle instancing, rebuilding the font tables and writing checksums.
 Keep the [notices](src/main/resources/META-INF/notices) and the runtime resource
-`com/pembana/tools/font/internal/brotli/brotli-dictionary.bin` with the compiled library.
+`org/pembana/tools/font/internal/brotli/brotli-dictionary.bin` with the compiled library.

@@ -10,7 +10,7 @@ classpath="$jar:$(cat target/jmh-classpath.txt)"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 javac --release 21 -cp "$classpath" -processor org.openjdk.jmh.generators.BenchmarkProcessor \
-  -d "$work" "$(dirname "$0")/com/pembana/tools/font/internal/brotli/BrotliBenchmark.java"
+  -d "$work" "$(dirname "$0")/org/pembana/tools/font/internal/brotli/BrotliBenchmark.java"
 java -cp "$work:$classpath" org.openjdk.jmh.Main 'BrotliBenchmark.decode' \
   -foe true -t 1 -f 2 -wi 4 -i 5 -w 250ms -r 250ms -prof gc \
   -jvmArgs '-Xms256m -Xmx256m -XX:ActiveProcessorCount=2' "$@"

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Breaking change for Font Tools.** The parent POM and libraries now use the
+Maven group ID `org.pembana.tools`. When upgrading from M1, change the group ID,
+update Java imports and any `requires` directive to `org.pembana.tools.font`,
+and recompile. The artifact ID and CLI arguments are unchanged.
+
 ## 1.0.0-M1
 
 The first milestone of Pembana™ Tools introduces **Pembana Font Tools**, a pure
@@ -47,10 +52,10 @@ TTF or OTF files. You can export regular and bold faces from one font for a PDF.
 - Load WOFF2 fonts with transformed horizontal metrics even when the outlines and
   offsets retain their original encoding. Reject unsupported transforms,
   inconsistent glyph offsets and malformed horizontal metrics.
-  [WOFF2 tests](pembana-font-tools/src/test/java/com/pembana/tools/font/FontInputTests.java)
+  [WOFF2 tests](https://github.com/pembana/pembana-tools/blob/v1.0.0-M1/pembana-font-tools/src/test/java/com/pembana/tools/font/FontInputTests.java)
 - Reject redundant Brotli length encodings and trailing bytes inside the declared
   compressed stream. Bytes outside that range remain unaffected.
-  [Brotli tests](pembana-font-tools/src/test/java/com/pembana/tools/font/internal/brotli/BrotliDecoderTests.java)
+  [Brotli tests](https://github.com/pembana/pembana-tools/blob/v1.0.0-M1/pembana-font-tools/src/test/java/com/pembana/tools/font/internal/brotli/BrotliDecoderTests.java)
 
 ### 📔 Documentation
 

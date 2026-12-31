@@ -1,14 +1,14 @@
 # Releasing Pembana™ Tools
 
 Use [Maven publication](https://github.com/pembana/pembana-tools/actions/workflows/release.yml)
-on `main` to publish the `com.pembana.tools` parent POM and all libraries together.
+on `main` to publish the `org.pembana.tools` parent POM and all libraries together.
 The [workflow](../.github/workflows/release.yml) runs only on manual dispatch.
 It serializes publications and defaults to a dry run.
 
 ## Configure GitHub and Central
 
-1. Verify that the publishing account controls `com.pembana.tools` in the
-   [Central Portal](https://central.sonatype.com/publishing/namespaces).
+1. Use a publishing account with access to the verified `org.pembana`
+   namespace in the [Central Portal](https://central.sonatype.com/publishing/namespaces).
    Generate a [Portal user token](https://central.sonatype.org/publish/generate-portal-token/).
    To publish development builds, also [enable snapshots](https://central.sonatype.org/publish/publish-portal-snapshots/)
    for the namespace.
