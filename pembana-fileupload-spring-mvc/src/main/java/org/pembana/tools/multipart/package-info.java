@@ -1,10 +1,27 @@
+/*
+ * Copyright 2026 Pembana Tools contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Adapted from Spring Framework 5.3.39 for FileUpload 2 and Jakarta Servlet.
 /**
  * MultipartResolver implementation for
  * <a href="https://commons.apache.org/proper/commons-fileupload">Apache Commons FileUpload</a>.
+ *
+ * @author Gunnar Hillert
+ * @since 1.0
  */
-@NonNullApi
-@NonNullFields
-package org.springframework.web.multipart.commons;
+@NullMarked
+package org.pembana.tools.multipart;
 
-import org.springframework.lang.NonNullApi;
-import org.springframework.lang.NonNullFields;
+import org.jspecify.annotations.NullMarked;

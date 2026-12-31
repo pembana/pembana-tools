@@ -1,4 +1,19 @@
 /*
+ * Copyright 2026 Pembana Tools contributors
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+/*
  * Copyright 2002-2021 the original author or authors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -13,26 +28,23 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
-package org.springframework.web.multipart.commons;
+// Adapted from Spring Framework 5.3.39 for FileUpload 2 and Jakarta Servlet.
+package org.pembana.tools.multipart;
 
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import javax.servlet.ServletContext;
-import javax.servlet.http.HttpServletRequest;
-
-import org.apache.commons.fileupload.FileItem;
-import org.apache.commons.fileupload.FileItemFactory;
-import org.apache.commons.fileupload.FileUpload;
-import org.apache.commons.fileupload.FileUploadBase;
-import org.apache.commons.fileupload.FileUploadException;
-import org.apache.commons.fileupload.servlet.ServletFileUpload;
-import org.apache.commons.fileupload.servlet.ServletRequestContext;
-
-import org.springframework.lang.Nullable;
+import jakarta.servlet.ServletContext;
+import jakarta.servlet.http.HttpServletRequest;
+import org.apache.commons.fileupload2.core.AbstractFileUpload;
+import org.apache.commons.fileupload2.core.DiskFileItemFactory;
+import org.apache.commons.fileupload2.core.FileItem;
+import org.apache.commons.fileupload2.core.FileUploadException;
+import org.apache.commons.fileupload2.core.FileUploadSizeException;
+import org.apache.commons.fileupload2.jakarta.servlet6.JakartaServletDiskFileUpload;
+import org.apache.commons.fileupload2.jakarta.servlet6.JakartaServletRequestContext;
 import org.springframework.util.Assert;
 import org.springframework.web.context.ServletContextAware;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -46,7 +58,7 @@ import org.springframework.web.util.WebUtils;
 /**
  * Servlet-based {@link MultipartResolver} implementation for
  * <a href="https://commons.apache.org/proper/commons-fileupload">Apache Commons FileUpload</a>
- * 1.2 or above. This resolver variant delegates to a local FileUpload library
+ * 2. This resolver variant delegates to a local FileUpload library
  * within the application, providing maximum portability across Servlet containers.
  *
  * <p>Commons FileUpload traditionally parses POST requests with any "multipart/" type.
@@ -54,8 +66,8 @@ import org.springframework.web.util.WebUtils;
  *
  * <p>Provides "maxUploadSize", "maxInMemorySize" and "defaultEncoding" settings as
  * bean properties (inherited from {@link CommonsFileUploadSupport}). See corresponding
- * ServletFileUpload / DiskFileItemFactory properties ("sizeMax", "sizeThreshold",
- * "headerEncoding") for details in terms of defaults and accepted values.
+ * JakartaServletDiskFileUpload / DiskFileItemFactory properties ("maxSize", "threshold",
+ * "headerCharset") for details in terms of defaults and accepted values.
  *
  * <p>Saves temporary files to the servlet container's temporary directory.
  * Needs to be initialized <i>either</i> by an application context <i>or</i>
@@ -68,12 +80,13 @@ import org.springframework.web.util.WebUtils;
  *
  * @author Trevor D. Cook
  * @author Juergen Hoeller
+ * @author Gunnar Hillert
  * @since 29.09.2003
  * @see #CommonsMultipartResolver(ServletContext)
  * @see #setResolveLazily
  * @see #setSupportedMethods
- * @see org.apache.commons.fileupload.servlet.ServletFileUpload
- * @see org.apache.commons.fileupload.disk.DiskFileItemFactory
+ * @see org.apache.commons.fileupload2.jakarta.servlet6.JakartaServletDiskFileUpload
+ * @see org.apache.commons.fileupload2.core.DiskFileItemFactory
  * @see org.springframework.web.multipart.support.StandardServletMultipartResolver
  */
 public class CommonsMultipartResolver extends CommonsFileUploadSupport
@@ -81,8 +94,7 @@ public class CommonsMultipartResolver extends CommonsFileUploadSupport
 
 	private boolean resolveLazily = false;
 
-	@Nullable
-	private Set<String> supportedMethods;
+	private Set<String> supportedMethods = Set.of("POST");
 
 
 	/**
@@ -115,6 +127,7 @@ public class CommonsMultipartResolver extends CommonsFileUploadSupport
 	 * corresponding exceptions at the time of the {@link #resolveMultipart} call.
 	 * Switch this to "true" for lazy multipart parsing, throwing parse exceptions
 	 * once the application attempts to obtain multipart files or parameters.
+	 * @param resolveLazily whether to defer multipart resolution
 	 */
 	public void setResolveLazily(boolean resolveLazily) {
 		this.resolveLazily = resolveLazily;
@@ -125,6 +138,7 @@ public class CommonsMultipartResolver extends CommonsFileUploadSupport
 	 * The traditional Commons FileUpload default is "POST" only.
 	 * <p>When configured as a Spring property value,
 	 * this can be a comma-separated String: e.g. "POST,PUT".
+	 * @param supportedMethods the supported HTTP method names
 	 * @since 5.3.9
 	 */
 	public void setSupportedMethods(String... supportedMethods) {
@@ -132,30 +146,28 @@ public class CommonsMultipartResolver extends CommonsFileUploadSupport
 	}
 
 	/**
-	 * Initialize the underlying {@code org.apache.commons.fileupload.servlet.ServletFileUpload}
+	 * Initialize the underlying {@code org.apache.commons.fileupload2.jakarta.servlet6.JakartaServletDiskFileUpload}
 	 * instance. Can be overridden to use a custom subclass, e.g. for testing purposes.
 	 * @param fileItemFactory the Commons FileItemFactory to use
-	 * @return the new ServletFileUpload instance
+	 * @return the new JakartaServletDiskFileUpload instance
 	 */
 	@Override
-	protected FileUpload newFileUpload(FileItemFactory fileItemFactory) {
-		return new ServletFileUpload(fileItemFactory);
+	protected JakartaServletDiskFileUpload newFileUpload(DiskFileItemFactory fileItemFactory) {
+		return new JakartaServletDiskFileUpload(fileItemFactory);
 	}
 
 	@Override
 	public void setServletContext(ServletContext servletContext) {
 		if (!isUploadTempDirSpecified()) {
-			getFileItemFactory().setRepository(WebUtils.getTempDir(servletContext));
+			setRepository(WebUtils.getTempDir(servletContext).toPath());
 		}
 	}
 
 
 	@Override
 	public boolean isMultipart(HttpServletRequest request) {
-		return (this.supportedMethods != null ?
-				this.supportedMethods.contains(request.getMethod()) &&
-						FileUploadBase.isMultipartContent(new ServletRequestContext(request)) :
-				ServletFileUpload.isMultipartContent(request));
+		return this.supportedMethods.contains(request.getMethod())
+				&& AbstractFileUpload.isMultipartContent(new JakartaServletRequestContext(request));
 	}
 
 	@Override
@@ -187,16 +199,13 @@ public class CommonsMultipartResolver extends CommonsFileUploadSupport
 	 */
 	protected MultipartParsingResult parseRequest(HttpServletRequest request) throws MultipartException {
 		String encoding = determineEncoding(request);
-		FileUpload fileUpload = prepareFileUpload(encoding);
+		JakartaServletDiskFileUpload fileUpload = prepareFileUpload(encoding);
 		try {
-			List<FileItem> fileItems = ((ServletFileUpload) fileUpload).parseRequest(request);
+			List<? extends FileItem<?>> fileItems = fileUpload.parseRequest(request);
 			return parseFileItems(fileItems, encoding);
 		}
-		catch (FileUploadBase.SizeLimitExceededException ex) {
-			throw new MaxUploadSizeExceededException(fileUpload.getSizeMax(), ex);
-		}
-		catch (FileUploadBase.FileSizeLimitExceededException ex) {
-			throw new MaxUploadSizeExceededException(fileUpload.getFileSizeMax(), ex);
+		catch (FileUploadSizeException ex) {
+			throw new MaxUploadSizeExceededException(ex.getPermitted(), ex);
 		}
 		catch (FileUploadException ex) {
 			throw new MultipartException("Failed to parse multipart servlet request", ex);
@@ -210,7 +219,7 @@ public class CommonsMultipartResolver extends CommonsFileUploadSupport
 	 * falling back to the default encoding specified for this resolver.
 	 * @param request current HTTP request
 	 * @return the encoding for the request (never {@code null})
-	 * @see javax.servlet.ServletRequest#getCharacterEncoding
+	 * @see jakarta.servlet.ServletRequest#getCharacterEncoding
 	 * @see #setDefaultEncoding
 	 */
 	protected String determineEncoding(HttpServletRequest request) {
@@ -223,13 +232,12 @@ public class CommonsMultipartResolver extends CommonsFileUploadSupport
 
 	@Override
 	public void cleanupMultipart(MultipartHttpServletRequest request) {
-		if (!(request instanceof AbstractMultipartHttpServletRequest) ||
-				((AbstractMultipartHttpServletRequest) request).isResolved()) {
+		if (!(request instanceof AbstractMultipartHttpServletRequest multipart) || multipart.isResolved()) {
 			try {
 				cleanupFileItems(request.getMultiFileMap());
 			}
 			catch (Throwable ex) {
-				logger.warn("Failed to perform multipart cleanup for servlet request", ex);
+				this.logger.warn("Failed to perform multipart cleanup for servlet request", ex);
 			}
 		}
 	}
