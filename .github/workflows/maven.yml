@@ -126,6 +126,32 @@ jobs:
               exit 1
             fi
           done
+      - name: Check the FileUpload starter dependencies and packaged auto-configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          module=pembana-fileupload-spring-boot
+          tree="$module/target/dependencies.txt"
+          grep -Eq 'org.pembana.tools:pembana-fileupload-spring-mvc:jar:.*:compile' "$tree"
+          if grep -E '(spring-boot-starter-webmvc|spring-boot-test|tomcat-embed|jakarta.servlet-api|pembana-font-tools).*:(compile|runtime)( |$)' "$tree"; then
+            echo "Unexpected runtime dependency in $module"
+            exit 1
+          fi
+          set -- "$module"/target/"$module"-*.jar
+          test "$#" -eq 3
+          for archive in "$@"; do
+            for notice in LICENSE NOTICE; do
+              unzip -p "$archive" "META-INF/$notice" | cmp - "$notice"
+            done
+            case "$archive" in
+              *-sources.jar|*-javadoc.jar) continue ;;
+            esac
+            for entry in spring.factories spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports; do
+              unzip -p "$archive" "META-INF/$entry" | cmp - "$module/src/main/resources/META-INF/$entry"
+            done
+            unzip -p "$archive" META-INF/spring-autoconfigure-metadata.properties | grep 'CommonsMultipartAutoConfiguration.ConditionalOnClass='
+            unzip -p "$archive" META-INF/spring-configuration-metadata.json | grep 'pembana.fileupload.max-part-count'
+          done
       - name: Check out the Brotli reference implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

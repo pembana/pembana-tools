@@ -69,7 +69,10 @@ For example, an MVC controller can bind two files named `images` with
 with `@RequestParam("tag") List<String> tags`. See the
 [working controller](src/it/consumer/src/test/java/example/UploadScenario.java).
 
-**Spring Boot.** For an application using Commons throughout, set
+**Spring Boot.** The [Spring Boot starter](../pembana-fileupload-spring-boot/README.md)
+registers the resolver automatically and applies Boot's multipart settings.
+
+**Manual Boot setup with the MVC library alone.** For an application using Commons throughout, set
 `spring.servlet.multipart.enabled=false` and declare the bean above. Boot
 can otherwise [register a servlet multipart configuration](https://docs.spring.io/spring-boot/api/java/org/springframework/boot/servlet/autoconfigure/MultipartAutoConfiguration.html)
 even with a custom resolver. A parameter lookup can then let the container

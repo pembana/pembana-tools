@@ -13,6 +13,11 @@ FileUpload 2. It supports server-side progress, custom storage and eager or
 lazy parsing. The resolver accepts multipart POST by default. Applications
 can enable additional methods.
 
+**[Pembana FileUpload for Spring Boot](pembana-fileupload-spring-boot/README.md)**
+automatically selects the Commons resolver in Spring MVC applications. It
+reuses Boot's multipart settings, adds Commons limits and supports progress
+listeners, storage factories and ordered resolver customizers.
+
 ## 1.0.0-M1
 
 The first milestone of Pembana™ Tools introduces **Pembana Font Tools**, a pure

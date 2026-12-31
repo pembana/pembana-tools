@@ -102,14 +102,13 @@ on [Maven Central are immutable](https://central.sonatype.org/publish/requiremen
    tested files locally.
 3. The [Maven release action](https://github.com/pembana/maven-release-action) runs
    JReleaser to check the POMs, sign the staged files and create checksums.
-   Its Java verifier checks the file list, compares all three POMs against
-   the checkout and verifies all nine signatures and the MD5, SHA-1,
+   Its Java verifier checks the file list, compares the POMs against
+   the checkout and verifies all signatures and the MD5, SHA-1,
    SHA-256 and SHA-512 checksums. It compares the release ZIP with the
    staged files. Expect the `pembana-tools` POM and four artifacts for each
-   library, `pembana-font-tools` and `pembana-fileupload-spring-mvc`. Each library
+   library in the [artifact list](../.github/release/artifacts.properties). Each library
    contributes a POM, binary JAR, sources JAR and Javadoc JAR. Update the
-   [artifact list](../.github/release/artifacts.properties) when adding a
-   module or classifier.
+   list when adding a module or classifier.
 4. A live snapshot goes to the
    [Central snapshot repository](https://central.sonatype.com/repository/maven-snapshots/)
    through JReleaser's `nexus2.snapshot-deploy`. This finishes the run.

@@ -11,11 +11,13 @@ Each library has its own JAR.
 | --- | --- |
 | [`pembana-font-tools`](pembana-font-tools/README.md) | Convert variable WOFF2, TTF and OTF fonts to static TTF or OTF faces in pure Java. |
 | [`pembana-fileupload-spring-mvc`](pembana-fileupload-spring-mvc/README.md) | Use Apache Commons FileUpload 2 with Spring MVC 7 for server-side progress, custom storage and upload limits. |
+| [`pembana-fileupload-spring-boot`](pembana-fileupload-spring-boot/README.md) | Automatically configure Commons FileUpload in a Spring Boot MVC application using its existing multipart limits. |
 
 ## Use in another Maven project
 
-For multipart uploads, see the [FileUpload setup for Spring MVC](pembana-fileupload-spring-mvc/README.md#spring-mvc-setup)
-and [streaming comparison](pembana-fileupload-spring-mvc/README.md#multipart-resolution-and-streaming).
+For multipart uploads, choose the [Spring Boot starter](pembana-fileupload-spring-boot/README.md)
+or [manual Spring MVC setup](pembana-fileupload-spring-mvc/README.md#spring-mvc-setup).
+See how [multipart resolution compares with streaming](pembana-fileupload-spring-mvc/README.md#multipart-resolution-and-streaming).
 
 ### Font Tools
 

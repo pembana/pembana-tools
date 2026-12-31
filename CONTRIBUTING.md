@@ -9,6 +9,7 @@ dependencies.
 ./mvnw clean verify
 ./mvnw -pl pembana-font-tools -am clean verify
 ./mvnw -pl pembana-fileupload-spring-mvc -am clean verify
+./mvnw -pl pembana-fileupload-spring-boot -am clean verify
 ```
 
 Maven checks Spring Java style and runs the standard Error Prone checks on both
@@ -44,6 +45,11 @@ The [FileUpload consumer](pembana-fileupload-spring-mvc/src/it/consumer) tests
 the packaged JAR twice during `verify`. It starts a server on a random loopback
 port with Spring MVC 7.0, then with Spring Boot 4.2 and Spring MVC 7.1. See
 `pembana-fileupload-spring-mvc/target/it/consumer/build.log` for both runs.
+
+The [starter tests](pembana-fileupload-spring-boot/src/test/java/org/pembana/tools/multipart/autoconfigure)
+use Boot's auto-configuration discovery and an embedded server on a random
+loopback port. They check parser selection, property binding, progress and
+upload limits, including an early servlet parameter lookup.
 
 Use the [header](src/checkstyle/header.txt) on new sources. Mark packages
 `@NullMarked`, declare intentional nulls with JSpecify and document public APIs
