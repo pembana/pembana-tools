@@ -39,6 +39,8 @@
 	</issueManagement>
 	<modules>
 		<module>pembana-font-tools</module>
+		<module>pembana-fileupload-spring-mvc</module>
+		<module>pembana-fileupload-spring-boot</module>
 	</modules>
 	<properties>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -78,6 +80,16 @@
 			<dependency>
 				<groupId>org.pembana.tools</groupId>
 				<artifactId>pembana-font-tools</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.pembana.tools</groupId>
+				<artifactId>pembana-fileupload-spring-mvc</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>org.pembana.tools</groupId>
+				<artifactId>pembana-fileupload-spring-boot</artifactId>
 				<version>${project.version}</version>
 			</dependency>
 			<dependency>

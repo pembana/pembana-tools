@@ -15,3 +15,8 @@ references are included alongside it in META-INF/notices.
 
 The test fonts and their accompanying license files are in the test fixture
 directory. These resources are excluded from the library artifacts.
+
+Pembana FileUpload for Spring MVC adapts the Commons multipart package from
+Spring Framework 5.3.39, Copyright (c) 2002-2024 Pivotal, Inc.
+The library includes the upstream notice and source information under
+META-INF/notices. The adapted code is licensed under Apache License 2.0.
