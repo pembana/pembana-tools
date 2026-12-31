@@ -226,5 +226,31 @@ There are no classes in Spring’s namespace and no FileUpload 1.x dependency.
 - Invalid field encodings fail conversion. The resolver releases staged
   items and reports a `MultipartException` with the original cause.
 
-See [upstream credits](src/main/resources/META-INF/notices/CREDITS.txt)
+## Project provenance
+
+This module adapts Spring Framework 5.3.39’s Commons FileUpload integration
+by Trevor D. Cook and Juergen Hoeller. Pembana imported the original sources
+and tests unchanged in two consecutive commits so you can review the port
+separately from later enhancements.
+
+| Pembana commit | Change |
+| --- | --- |
+| `5dbc1d7` | Import the [Spring Framework 5.3.39 sources](https://github.com/spring-projects/spring-framework/tree/v5.3.39/spring-web/src/main/java/org/springframework/web/multipart/commons). |
+| `9b6d949` | Import Spring’s [CommonsMultipartResolverTests.java](https://github.com/spring-projects/spring-framework/blob/v5.3.39/spring-web/src/test/java/org/springframework/web/multipart/commons/CommonsMultipartResolverTests.java). |
+| `7e0532a` | Port the implementation and tests to Spring Framework 7 and FileUpload 2. |
+| `9635aa8` | Correct the [lazy resolution test](src/test/java/org/pembana/tools/multipart/CommonsMultipartResolverTests.java#L150-L181). |
+| `420dac7` | Add custom storage, progress callbacks and request cleanup improvements. |
+
+### Test compatibility
+
+Pembana retains all six original test cases by Juergen Hoeller and Arjen
+Poutsma. The adapted tests use real multipart bodies and temporary files.
+
+Spring’s [original test helper](https://github.com/spring-projects/spring-framework/blob/v5.3.39/spring-web/src/test/java/org/springframework/web/multipart/commons/CommonsMultipartResolverTests.java#L139-L155)
+called `setResolveLazily(false)` when the test requested lazy resolution.
+As a result, both application context tests exercised eager parsing.
+The corrected test verifies that lazy parsing waits until the first
+parameter access and that both modes open the request stream exactly once.
+
+See the [upstream credits](src/main/resources/META-INF/notices/CREDITS.txt)
 and the [Apache License 2.0](../LICENSE).
