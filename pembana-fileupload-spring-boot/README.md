@@ -107,6 +107,12 @@ An early servlet parameter lookup can then consume the body before Commons
 reads it. The starter filters out Boot's `MultipartAutoConfiguration` during
 auto-configuration discovery and binds `MultipartProperties` directly.
 
+**Historical context.** [Spring Boot 2.7.18](https://github.com/spring-projects/spring-boot/blob/0c8b382d42db22b92efcf47000d0ff9ef4971629/spring-boot-project/spring-boot-autoconfigure/src/main/java/org/springframework/boot/autoconfigure/web/servlet/MultipartAutoConfiguration.java#L65-L77)
+skipped creating a `MultipartConfigElement` when the application supplied
+Spring Framework’s `CommonsMultipartResolver`. Applications configured the
+resolver themselves. This starter uses an independent implementation for
+Boot 4 that also registers and configures the Commons resolver by default.
+
 - Set `pembana.fileupload.enabled=false` or exclude
   `CommonsMultipartAutoConfiguration` to use Boot's normal servlet parsing.
   This also applies if you declare a `StandardServletMultipartResolver` and
