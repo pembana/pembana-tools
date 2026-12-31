@@ -12,7 +12,7 @@
 	<description>Apache Commons FileUpload 2 multipart resolution for Spring MVC 7.</description>
 	<url>https://github.com/pembana/pembana-tools</url>
 	<properties>
-		<spring-framework.version>7.0.10</spring-framework.version>
+		<spring-framework.version>7.0.12</spring-framework.version>
 		<commons-fileupload.version>2.0.0-M5</commons-fileupload.version>
 		<jakarta-servlet.version>6.1.0</jakarta-servlet.version>
 	</properties>

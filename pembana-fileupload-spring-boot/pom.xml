@@ -12,7 +12,7 @@
 	<description>Spring Boot starter for Apache Commons FileUpload 2 with Spring MVC.</description>
 	<url>https://github.com/pembana/pembana-tools</url>
 	<properties>
-		<spring-boot.version>4.2.0</spring-boot.version>
+		<spring-boot.version>4.2.1</spring-boot.version>
 	</properties>
 	<dependencyManagement>
 		<dependencies>
