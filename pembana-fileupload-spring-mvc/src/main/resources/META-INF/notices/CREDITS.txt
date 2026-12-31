@@ -1,0 +1,16 @@
+Spring Framework 5.3.39 (Apache License 2.0)
+https://github.com/spring-projects/spring-framework/tree/v5.3.39/spring-web/src/main/java/org/springframework/web/multipart/commons
+
+CommonsFileUploadSupport.java, CommonsMultipartFile.java, CommonsMultipartResolver.java
+and package-info.java are adapted from the package above. Original authors
+include Trevor D. Cook and Juergen Hoeller. Changes include the Pembana package,
+Spring 7, Jakarta Servlet 6.1, FileUpload 2 storage and parsing, progress
+callbacks, lazy error handling, resource cleanup and JSpecify annotations.
+
+CommonsMultipartResolverTests.java adapts all six Spring tests by Juergen
+Hoeller and Arjen Poutsma. The port uses public Spring servlet mocks, real
+multipart bodies and temporary files. It also corrects the lazy resolution
+test to verify when parsing begins.
+https://github.com/spring-projects/spring-framework/blob/v5.3.39/spring-web/src/test/java/org/springframework/web/multipart/commons/CommonsMultipartResolverTests.java
+
+See META-INF/LICENSE and META-INF/notices/NOTICE-spring-framework.txt.

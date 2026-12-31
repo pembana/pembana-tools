@@ -61,4 +61,27 @@
 			<scope>test</scope>
 		</dependency>
 	</dependencies>
+	<build>
+		<plugins>
+			<plugin>
+				<artifactId>maven-invoker-plugin</artifactId>
+				<version>3.9.1</version>
+				<configuration>
+					<cloneProjectsTo>${project.build.directory}/it</cloneProjectsTo>
+					<localRepositoryPath>${project.build.directory}/it-repo</localRepositoryPath>
+					<!-- Reuse cached dependencies while testing the freshly packaged JAR. -->
+					<mavenOpts>-Dmaven.repo.local.tail=${settings.localRepository}</mavenOpts>
+				</configuration>
+				<executions>
+					<execution>
+						<id>verify-consumer</id>
+						<goals>
+							<goal>install</goal>
+							<goal>run</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
+		</plugins>
+	</build>
 </project>

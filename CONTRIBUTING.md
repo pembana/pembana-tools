@@ -8,6 +8,7 @@ dependencies.
 ```sh
 ./mvnw clean verify
 ./mvnw -pl pembana-font-tools -am clean verify
+./mvnw -pl pembana-fileupload-spring-mvc -am clean verify
 ```
 
 Maven checks Spring Java style and runs the standard Error Prone checks on both
@@ -38,6 +39,11 @@ Each module writes test reports under `target/surefire-reports`, coverage under
 `target/test-results/coverage/jacoco` and the dependency tree to
 `target/dependencies.txt`. CI checks the packaged artifacts, including the CLI,
 runtime dependency boundary and license notices.
+
+The [FileUpload consumer](pembana-fileupload-spring-mvc/src/it/consumer) tests
+the packaged JAR twice during `verify`. It starts a server on a random loopback
+port with Spring MVC 7.0, then with Spring Boot 4.2 and Spring MVC 7.1. See
+`pembana-fileupload-spring-mvc/target/it/consumer/build.log` for both runs.
 
 Use the [header](src/checkstyle/header.txt) on new sources. Mark packages
 `@NullMarked`, declare intentional nulls with JSpecify and document public APIs

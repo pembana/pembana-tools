@@ -33,138 +33,135 @@ package org.pembana.tools.multipart;
 
 import java.io.IOException;
 import java.nio.charset.Charset;
+import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import org.apache.commons.fileupload2.core.DiskFileItemFactory;
 import org.apache.commons.fileupload2.core.FileItem;
-import org.apache.commons.fileupload2.jakarta.servlet6.JakartaServletDiskFileUpload;
+import org.apache.commons.fileupload2.core.FileItemFactory;
+import org.apache.commons.fileupload2.core.ProgressListener;
+import org.apache.commons.fileupload2.jakarta.servlet6.JakartaServletFileUpload;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.Resource;
-import org.springframework.core.log.LogFormatUtils;
 import org.springframework.http.MediaType;
+import org.springframework.util.Assert;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
-import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.util.WebUtils;
 
 /**
- * Base class for multipart resolvers that use Apache Commons FileUpload
- * 2.
- *
- * <p>Provides common configuration properties and parsing functionality
- * for multipart requests, using a Map of Spring CommonsMultipartFile instances
- * as representation of uploaded files and a String-based parameter Map as
- * representation of uploaded form fields.
+ * Shared configuration and conversion support for Apache Commons FileUpload 2.
+ * Finish configuring the resolver before publishing it to request threads.
+ * Storage changes rebuild the parser because the default factory is immutable.
  *
  * @author Juergen Hoeller
  * @author Gunnar Hillert
- * @since 2.0
- * @see CommonsMultipartFile
- * @see CommonsMultipartResolver
+ * @since 1.0
  */
 public abstract class CommonsFileUploadSupport {
 
 	/** Logger available to subclasses. */
 	protected final Log logger = LogFactory.getLog(getClass());
 
-	private final JakartaServletDiskFileUpload fileUpload;
+	private @Nullable JakartaServletFileUpload<?, ?> fileUpload;
 
-	private boolean uploadTempDirSpecified = false;
+	private @Nullable FileItemFactory<?> customFactory;
 
-	private boolean preserveFilename = false;
+	private @Nullable Integer threshold;
 
+	private @Nullable Path uploadTempDir;
+
+	private @Nullable Path servletTempDir;
+
+	private boolean preserveFilename;
 
 	/**
-	 * Instantiate a new CommonsFileUploadSupport with its
-	 * corresponding FileItemFactory and FileUpload instances.
-	 * @see #newFileItemFactory
-	 * @see #newFileUpload
+	 * Create support with FileUpload's default storage and size settings.
 	 */
 	public CommonsFileUploadSupport() {
-		this.fileUpload = newFileUpload(newFileItemFactory());
-	}
-
-
-	/**
-	 * Return the underlying {@code org.apache.commons.fileupload2.core.DiskFileItemFactory}
-	 * instance. There is hardly any need to access this.
-	 * @return the underlying DiskFileItemFactory instance
-	 */
-	public DiskFileItemFactory getFileItemFactory() {
-		return this.fileUpload.getFileItemFactory();
 	}
 
 	/**
-	 * Return the underlying {@code org.apache.commons.fileupload2.jakarta.servlet6.JakartaServletDiskFileUpload}
-	 * instance. There is hardly any need to access this.
-	 * @return the underlying FileUpload instance
+	 * Return the active storage factory.
+	 * @return the factory for fields and files
 	 */
-	public JakartaServletDiskFileUpload getFileUpload() {
+	public FileItemFactory<?> getFileItemFactory() {
+		return getFileUpload().getFileItemFactory();
+	}
+
+	/**
+	 * Configure custom storage for every part. The factory must support concurrent
+	 * use and its items must release only temporary data on deletion.
+	 * @param factory the application's storage factory
+	 */
+	public void setFileItemFactory(FileItemFactory<?> factory) {
+		Assert.notNull(factory, "FileItemFactory must not be null");
+		Assert.state(this.threshold == null && !isUploadTempDirSpecified(),
+				"Cannot combine a custom FileItemFactory with maxInMemorySize or uploadTempDir");
+		this.customFactory = factory;
+		refreshStorage();
+	}
+
+	/**
+	 * Return the shared parser. Customize it after configuring storage and before
+	 * accepting requests, for example to set a maximum number of parts.
+	 * @return the configured parser
+	 */
+	public synchronized JakartaServletFileUpload<?, ?> getFileUpload() {
+		if (this.fileUpload == null) {
+			this.fileUpload = newFileUpload(storageFactory());
+		}
 		return this.fileUpload;
 	}
 
 	/**
-	 * Set the maximum allowed size (in bytes) before an upload gets rejected.
-	 * -1 indicates no limit (the default).
-	 * @param maxUploadSize the maximum upload size allowed
-	 * @see org.apache.commons.fileupload2.core.AbstractFileUpload#setMaxSize
+	 * Limit the declared request length or, when unknown, the bytes consumed by
+	 * the parser including multipart framing.
+	 * @param maxUploadSize bytes, or -1 for unlimited
 	 */
 	public void setMaxUploadSize(long maxUploadSize) {
-		this.fileUpload.setMaxSize(maxUploadSize);
+		Assert.isTrue(maxUploadSize >= -1, "maxUploadSize must be at least -1");
+		getFileUpload().setMaxSize(maxUploadSize);
 	}
 
 	/**
-	 * Set the maximum allowed size (in bytes) for each individual file before
-	 * an upload gets rejected. -1 indicates no limit (the default).
-	 * @param maxUploadSizePerFile the maximum upload size per file
-	 * @since 4.2
-	 * @see org.apache.commons.fileupload2.core.AbstractFileUpload#setMaxFileSize
+	 * Limit each item, including form fields.
+	 * @param maxUploadSizePerFile bytes, or -1 for unlimited
 	 */
 	public void setMaxUploadSizePerFile(long maxUploadSizePerFile) {
-		this.fileUpload.setMaxFileSize(maxUploadSizePerFile);
+		Assert.isTrue(maxUploadSizePerFile >= -1, "maxUploadSizePerFile must be at least -1");
+		getFileUpload().setMaxFileSize(maxUploadSizePerFile);
 	}
 
 	/**
-	 * Set the maximum allowed size (in bytes) before uploads are written to disk.
-	 * Uploaded files will still be received past this amount, but they will not be
-	 * stored in memory. Default is 10240, according to Commons FileUpload.
-	 * @param maxInMemorySize the maximum in memory size allowed
-	 * @see org.apache.commons.fileupload2.core.DiskFileItemFactory.Builder#setThreshold
+	 * Set the default disk factory's memory threshold.
+	 * @param maxInMemorySize threshold in bytes, or -1 to create even empty files on disk
 	 */
 	public void setMaxInMemorySize(int maxInMemorySize) {
-		this.fileUpload.setFileItemFactory(DiskFileItemFactory.builder()
-			.setPath(getFileItemFactory().getRepository()).setThreshold(maxInMemorySize).get());
+		Assert.state(this.customFactory == null, "maxInMemorySize requires the default FileItemFactory");
+		Assert.isTrue(maxInMemorySize >= -1, "maxInMemorySize must be at least -1");
+		this.threshold = maxInMemorySize;
+		refreshStorage();
 	}
 
 	/**
-	 * Set the default character encoding to use for parsing requests,
-	 * to be applied to headers of individual parts and to form fields.
-	 * Default is ISO-8859-1, according to the Servlet spec.
-	 * <p>If the request specifies a character encoding itself, the request
-	 * encoding will override this setting. This also allows for generically
-	 * overriding the character encoding in a filter that invokes the
-	 * {@code ServletRequest.setCharacterEncoding} method.
-	 * @param defaultEncoding the character encoding to use
-	 * @see jakarta.servlet.ServletRequest#getCharacterEncoding
-	 * @see jakarta.servlet.ServletRequest#setCharacterEncoding
-	 * @see WebUtils#DEFAULT_CHARACTER_ENCODING
-	 * @see org.apache.commons.fileupload2.core.AbstractFileUpload#setHeaderCharset
+	 * Set the fallback for headers and text fields when the request has no encoding.
+	 * @param defaultEncoding the charset name
 	 */
 	public void setDefaultEncoding(String defaultEncoding) {
-		this.fileUpload.setHeaderCharset(Charset.forName(defaultEncoding));
+		getFileUpload().setHeaderCharset(Charset.forName(defaultEncoding));
 	}
 
 	/**
-	 * Determine the default encoding to use for parsing requests.
-	 * @return the configured encoding or the servlet default
-	 * @see #setDefaultEncoding
+	 * Obtain the fallback encoding.
+	 * @return the configured charset name or ISO-8859-1
 	 */
 	protected String getDefaultEncoding() {
 		Charset charset = getFileUpload().getHeaderCharset();
@@ -172,197 +169,192 @@ public abstract class CommonsFileUploadSupport {
 	}
 
 	/**
-	 * Set the temporary directory where uploaded files get stored.
-	 * Default is the servlet container's temporary directory for the web application.
-	 * @param uploadTempDir the temporary directory
-	 * @throws IOException if the resource cannot be resolved
-	 * @see org.springframework.web.util.WebUtils#TEMP_DIR_CONTEXT_ATTRIBUTE
+	 * Set an application-controlled directory for temporary items.
+	 * @param uploadTempDir a directory on the local filesystem
+	 * @throws IOException if the directory cannot be resolved or created
 	 */
 	public void setUploadTempDir(Resource uploadTempDir) throws IOException {
-		if (!uploadTempDir.exists() && !uploadTempDir.getFile().mkdirs()) {
-			throw new IllegalArgumentException("Given uploadTempDir [" + uploadTempDir + "] could not be created");
-		}
-		setRepository(uploadTempDir.getFile().toPath());
-		this.uploadTempDirSpecified = true;
-	}
-
-	void setRepository(Path directory) {
-		this.fileUpload.setFileItemFactory(DiskFileItemFactory.builder()
-			.setPath(directory).setThreshold(getFileItemFactory().getThreshold()).get());
+		Assert.state(this.customFactory == null, "uploadTempDir requires the default FileItemFactory");
+		this.uploadTempDir = Files.createDirectories(uploadTempDir.getFile().toPath());
+		refreshStorage();
 	}
 
 	/**
-	 * Return whether the temporary directory was specified.
-	 * @return whether a directory was supplied
-	 * @see #setUploadTempDir
+	 * Check whether the caller explicitly chose a temporary directory.
+	 * @return true if set through {@link #setUploadTempDir}
 	 */
 	protected boolean isUploadTempDirSpecified() {
-		return this.uploadTempDirSpecified;
+		return this.uploadTempDir != null;
+	}
+
+	void setServletTempDir(Path path) {
+		this.servletTempDir = path;
+		if (this.customFactory == null && !isUploadTempDirSpecified()) {
+			refreshStorage();
+		}
 	}
 
 	/**
-	 * Set whether to preserve the filename as sent by the client, not stripping off
-	 * path information in {@link CommonsMultipartFile#getOriginalFilename()}.
-	 * <p>Default is "false", stripping off path information that may prefix the
-	 * actual filename e.g. from Opera. Switch this to "true" for preserving the
-	 * client-specified filename as-is, including potential path separators.
-	 * @param preserveFilename whether to retain client path information
-	 * @since 4.3.5
-	 * @see MultipartFile#getOriginalFilename()
-	 * @see CommonsMultipartFile#setPreserveFilename(boolean)
+	 * Control path handling for client-supplied filenames. Always choose a separate,
+	 * trusted destination for transfers.
+	 * @param preserveFilename true to retain path components
 	 */
 	public void setPreserveFilename(boolean preserveFilename) {
 		this.preserveFilename = preserveFilename;
 	}
 
-
 	/**
-	 * Factory method for a Commons DiskFileItemFactory instance.
-	 * <p>Default implementation returns a standard DiskFileItemFactory.
-	 * Can be overridden to customize the factory settings.
-	 * @return the new DiskFileItemFactory instance
+	 * Observe bytes consumed by the parser. Use a thread-safe listener or a
+	 * request-scoped proxy when sharing a resolver.
+	 * @param listener the listener, or null to disable notifications
 	 */
-	protected DiskFileItemFactory newFileItemFactory() {
-		return DiskFileItemFactory.builder().get();
+	public void setProgressListener(@Nullable ProgressListener listener) {
+		getFileUpload().setProgressListener(listener);
 	}
 
-	/**
-	 * Factory method for a Commons FileUpload instance.
-	 * <p><b>To be implemented by subclasses.</b>
-	 * @param fileItemFactory the Commons FileItemFactory to build upon
-	 * @return the Commons FileUpload instance
-	 */
-	protected abstract JakartaServletDiskFileUpload newFileUpload(DiskFileItemFactory fileItemFactory);
+	private FileItemFactory<?> storageFactory() {
+		return (this.customFactory != null) ? this.customFactory : newFileItemFactory();
+	}
 
-
-	/**
-	 * Determine an appropriate FileUpload instance for the given encoding.
-	 * <p>Default implementation returns the shared FileUpload instance
-	 * if the encoding matches, else creates a new FileUpload instance
-	 * with the same configuration other than the desired encoding.
-	 * @param encoding the character encoding to use
-	 * @return an appropriate FileUpload instance.
-	 */
-	protected JakartaServletDiskFileUpload prepareFileUpload(@Nullable String encoding) {
-		JakartaServletDiskFileUpload fileUpload = getFileUpload();
-		JakartaServletDiskFileUpload actualFileUpload = fileUpload;
-
-		// Use new temporary FileUpload instance if the request specifies
-		// its own encoding that does not match the default encoding.
-		if (encoding != null && !Charset.forName(encoding).equals(fileUpload.getHeaderCharset())) {
-			actualFileUpload = newFileUpload(getFileItemFactory());
-			actualFileUpload.setMaxSize(fileUpload.getMaxSize());
-			actualFileUpload.setMaxFileSize(fileUpload.getMaxFileSize());
-			actualFileUpload.setHeaderCharset(Charset.forName(encoding));
+	private void refreshStorage() {
+		if (this.fileUpload != null) {
+			this.fileUpload = copyParser(this.fileUpload, storageFactory());
 		}
-
-		return actualFileUpload;
 	}
 
 	/**
-	 * Parse the given List of Commons FileItems into a Spring MultipartParsingResult,
-	 * containing Spring MultipartFile instances and a Map of multipart parameter.
-	 * @param fileItems the Commons FileItems to parse
-	 * @param encoding the encoding to use for form fields
-	 * @return the Spring MultipartParsingResult
-	 * @see CommonsMultipartFile#CommonsMultipartFile(org.apache.commons.fileupload2.core.FileItem)
+	 * Build the default storage factory. An explicitly supplied factory takes precedence.
+	 * @return a factory configured for the current threshold and temporary directory
+	 */
+	protected FileItemFactory<?> newFileItemFactory() {
+		DiskFileItemFactory.Builder builder = DiskFileItemFactory.builder();
+		if (this.threshold != null) {
+			builder.setThreshold(this.threshold);
+		}
+		Path path = (this.uploadTempDir != null) ? this.uploadTempDir : this.servletTempDir;
+		if (path != null) {
+			builder.setPath(path);
+		}
+		return builder.get();
+	}
+
+	/**
+	 * Create a parser for the given storage implementation.
+	 * @param fileItemFactory the factory for all parsed items
+	 * @return a new parser
+	 */
+	protected abstract JakartaServletFileUpload<?, ?> newFileUpload(FileItemFactory<?> fileItemFactory);
+
+	private JakartaServletFileUpload<?, ?> copyParser(JakartaServletFileUpload<?, ?> source, FileItemFactory<?> factory) {
+		JakartaServletFileUpload<?, ?> copy = newFileUpload(factory);
+		copy.setMaxSize(source.getMaxSize());
+		copy.setMaxFileSize(source.getMaxFileSize());
+		copy.setMaxFileCount(source.getMaxFileCount());
+		copy.setMaxPartHeaderSize(source.getMaxPartHeaderSize());
+		copy.setProgressListener(source.getProgressListener());
+		copy.setHeaderCharset(source.getHeaderCharset());
+		return copy;
+	}
+
+	/**
+	 * Select a parser without mutating the shared parser during a request.
+	 * @param encoding the request's header encoding
+	 * @return the shared parser or a request-specific copy
+	 */
+	protected JakartaServletFileUpload<?, ?> prepareFileUpload(@Nullable String encoding) {
+		JakartaServletFileUpload<?, ?> parser = getFileUpload();
+		if (encoding != null) {
+			Charset charset = Charset.forName(encoding);
+			if (!charset.equals(parser.getHeaderCharset())) {
+				parser = copyParser(parser, parser.getFileItemFactory());
+				parser.setHeaderCharset(charset);
+			}
+		}
+		return parser;
+	}
+
+	/**
+	 * Convert staged items to Spring files and decoded request parameters.
+	 * @param fileItems items in wire order
+	 * @param encoding fallback charset for text fields
+	 * @return the multipart request contents
 	 */
 	protected MultipartParsingResult parseFileItems(List<? extends FileItem<?>> fileItems, String encoding) {
-		MultiValueMap<String, MultipartFile> multipartFiles = new LinkedMultiValueMap<>();
-		Map<String, String[]> multipartParameters = new HashMap<>();
-		Map<String, String> multipartParameterContentTypes = new HashMap<>();
-
-		// Extract multipart files and multipart parameters.
-		for (FileItem<?> fileItem : fileItems) {
-			if (fileItem.isFormField()) {
-				String value;
-				if (fileItem.getSize() > 0) {
-					String partEncoding = determineEncoding(fileItem.getContentType(), encoding);
-					try {
-						value = fileItem.getString(Charset.forName(partEncoding));
-					}
-					catch (IOException ex) {
-						throw new MultipartException("Failed to decode multipart field", ex);
-					}
+		MultiValueMap<String, MultipartFile> files = new LinkedMultiValueMap<>();
+		MultiValueMap<String, String> fields = new LinkedMultiValueMap<>();
+		Map<String, String> types = new LinkedHashMap<>();
+		for (FileItem<?> item : fileItems) {
+			if (item.isFormField()) {
+				String name = item.getFieldName();
+				String type = item.getContentType();
+				// Spring exposes one content type per name, from the final occurrence.
+				if (type != null) {
+					types.put(name, type);
 				}
 				else {
-					value = "";
+					types.remove(name);
 				}
-				String[] curParam = multipartParameters.get(fileItem.getFieldName());
-				if (curParam == null) {
-					// simple form field
-					multipartParameters.put(fileItem.getFieldName(), new String[] {value});
-				}
-				else {
-					// array of simple form fields
-					String[] newParam = StringUtils.addStringToArray(curParam, value);
-					multipartParameters.put(fileItem.getFieldName(), newParam);
-				}
-				multipartParameterContentTypes.put(fileItem.getFieldName(), fileItem.getContentType());
+				fields.add(name, readField(item, type, encoding));
 			}
 			else {
-				// multipart file field
-				CommonsMultipartFile file = createMultipartFile(fileItem);
-				multipartFiles.add(file.getName(), file);
-				LogFormatUtils.traceDebug(this.logger, (traceOn) ->
-						"Part '" + file.getName() + "', size " + file.getSize() +
-								" bytes, filename='" + file.getOriginalFilename() + "'" +
-								(traceOn ? ", storage=" + file.getStorageDescription() : "")
-				);
+				CommonsMultipartFile file = createMultipartFile(item);
+				files.add(file.getName(), file);
 			}
 		}
-		return new MultipartParsingResult(multipartFiles, multipartParameters, multipartParameterContentTypes);
+		Map<String, String[]> parameters = new LinkedHashMap<>();
+		fields.forEach((name, values) -> parameters.put(name, values.toArray(String[]::new)));
+		return new MultipartParsingResult(files, parameters, types);
+	}
+
+	private String readField(FileItem<?> item, @Nullable String type, String encoding) {
+		try {
+			if (item.getSize() == 0) {
+				return "";
+			}
+			Charset charset = (type != null && !type.isBlank()) ? MediaType.parseMediaType(type).getCharset() : null;
+			return item.getString((charset != null) ? charset : Charset.forName(encoding));
+		}
+		catch (IOException | IllegalArgumentException ex) {
+			throw new MultipartException("Failed to decode multipart field", ex);
+		}
 	}
 
 	/**
-	 * Create a {@link CommonsMultipartFile} wrapper for the given Commons {@link FileItem}.
-	 * @param fileItem the Commons FileItem to wrap
-	 * @return the corresponding CommonsMultipartFile (potentially a custom subclass)
-	 * @since 4.3.5
-	 * @see #setPreserveFilename(boolean)
-	 * @see CommonsMultipartFile#setPreserveFilename(boolean)
+	 * Wrap a staged item.
+	 * @param fileItem the file to expose to Spring
+	 * @return the configured wrapper
 	 */
 	protected CommonsMultipartFile createMultipartFile(FileItem<?> fileItem) {
-		CommonsMultipartFile multipartFile = new CommonsMultipartFile(fileItem);
-		multipartFile.setPreserveFilename(this.preserveFilename);
-		return multipartFile;
+		CommonsMultipartFile file = new CommonsMultipartFile(fileItem);
+		file.setPreserveFilename(this.preserveFilename);
+		return file;
 	}
 
 	/**
-	 * Cleanup the Spring MultipartFiles created during multipart parsing,
-	 * potentially holding temporary data on disk.
-	 * <p>Deletes the underlying Commons FileItem instances.
-	 * @param multipartFiles a Collection of MultipartFile instances
-	 * @throws IOException if a temporary item cannot be deleted
-	 * @see org.apache.commons.fileupload2.core.FileItem#delete()
+	 * Release the temporary files after request processing.
+	 * @param multipartFiles files returned to Spring
 	 */
-	protected void cleanupFileItems(MultiValueMap<String, MultipartFile> multipartFiles) throws IOException {
+	protected void cleanupFileItems(MultiValueMap<String, MultipartFile> multipartFiles) {
 		for (List<MultipartFile> files : multipartFiles.values()) {
 			for (MultipartFile file : files) {
-				if (file instanceof CommonsMultipartFile cmf) {
-					cmf.getFileItem().delete();
-					LogFormatUtils.traceDebug(this.logger, (traceOn) ->
-							"Cleaning up part '" + cmf.getName() +
-									"', filename '" + cmf.getOriginalFilename() + "'" +
-									(traceOn ? ", stored " + cmf.getStorageDescription() : ""));
+				if (file instanceof CommonsMultipartFile upload) {
+					deleteItem(upload.getFileItem());
 				}
 			}
 		}
 	}
 
-	private String determineEncoding(@Nullable String contentTypeHeader, String defaultEncoding) {
-		if (!StringUtils.hasText(contentTypeHeader)) {
-			return defaultEncoding;
+	void deleteItem(FileItem<?> item) {
+		try {
+			item.delete();
 		}
-		MediaType contentType = MediaType.parseMediaType(contentTypeHeader);
-		Charset charset = contentType.getCharset();
-		return (charset != null) ? charset.name() : defaultEncoding;
+		catch (IOException | RuntimeException ex) {
+			this.logger.warn("Failed to delete a temporary multipart item", ex);
+		}
 	}
 
-
 	/**
-	 * Holder for a Map of Spring MultipartFiles and a Map of
-	 * multipart parameters.
+	 * Files, parameter values and field content types used to initialize a request.
 	 */
 	protected static class MultipartParsingResult {
 
@@ -373,42 +365,42 @@ public abstract class CommonsFileUploadSupport {
 		private final Map<String, String> multipartParameterContentTypes;
 
 		/**
-		 * Capture files, parameters and content types.
-		 * @param mpFiles the multipart files
-		 * @param mpParams the multipart parameter values
-		 * @param mpParamContentTypes the parameter content types
+		 * Collect the three views of a parsed request.
+		 * @param files files grouped by field name
+		 * @param parameters decoded values in submission order
+		 * @param types supplied content types for text fields
 		 */
-		public MultipartParsingResult(MultiValueMap<String, MultipartFile> mpFiles,
-				Map<String, String[]> mpParams, Map<String, String> mpParamContentTypes) {
-
-			this.multipartFiles = mpFiles;
-			this.multipartParameters = mpParams;
-			this.multipartParameterContentTypes = mpParamContentTypes;
+		public MultipartParsingResult(MultiValueMap<String, MultipartFile> files, Map<String, String[]> parameters,
+				Map<String, String> types) {
+			this.multipartFiles = files;
+			this.multipartParameters = parameters;
+			this.multipartParameterContentTypes = types;
 		}
 
 		/**
-		 * Return the multipart files.
-		 * @return the files
+		 * Return the uploaded files.
+		 * @return files by name
 		 */
 		public MultiValueMap<String, MultipartFile> getMultipartFiles() {
 			return this.multipartFiles;
 		}
 
 		/**
-		 * Return the multipart parameters.
-		 * @return the parameters
+		 * Return the decoded fields.
+		 * @return values by name
 		 */
 		public Map<String, String[]> getMultipartParameters() {
 			return this.multipartParameters;
 		}
 
 		/**
-		 * Return the multipart parameter content types.
-		 * @return the parameter content types
+		 * Return the content types of the decoded fields.
+		 * @return supplied types by name
 		 */
 		public Map<String, String> getMultipartParameterContentTypes() {
 			return this.multipartParameterContentTypes;
 		}
+
 	}
 
 }

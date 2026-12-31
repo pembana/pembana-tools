@@ -97,14 +97,17 @@ on [Maven Central are immutable](https://central.sonatype.org/publish/requiremen
 2. Run [Maven CI](../.github/workflows/maven.yml) on the prepared release
    commit or the selected snapshot commit with Java 21 and 25. Both builds
    check tests, coverage, notices, runtime dependencies, the packaged CLI and
-   Brotli compatibility. The Java 21 build stages its tested files locally.
+   Brotli compatibility. The FileUpload consumer tests run the packaged
+   JAR with plain Spring MVC and Spring Boot. The Java 21 build stages its
+   tested files locally.
 3. The [Maven release action](https://github.com/pembana/maven-release-action) runs
    JReleaser to check the POMs, sign the staged files and create checksums.
-   Its Java verifier checks the file list, compares both POMs against
-   the checkout and verifies all five signatures and the MD5, SHA-1,
+   Its Java verifier checks the file list, compares all three POMs against
+   the checkout and verifies all nine signatures and the MD5, SHA-1,
    SHA-256 and SHA-512 checksums. It compares the release ZIP with the
-   staged files. The expected artifacts are the `pembana-tools` POM and the
-   `pembana-font-tools` POM, binary, sources and Javadoc. Update the
+   staged files. Expect the `pembana-tools` POM and four artifacts for each
+   library, `pembana-font-tools` and `pembana-fileupload-spring-mvc`. Each library
+   contributes a POM, binary JAR, sources JAR and Javadoc JAR. Update the
    [artifact list](../.github/release/artifacts.properties) when adding a
    module or classifier.
 4. A live snapshot goes to the

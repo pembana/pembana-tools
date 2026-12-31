@@ -15,8 +15,9 @@
  */
 // Adapted from Spring Framework 5.3.39 for FileUpload 2 and Jakarta Servlet.
 /**
- * MultipartResolver implementation for
- * <a href="https://commons.apache.org/proper/commons-fileupload">Apache Commons FileUpload</a>.
+ * Apache Commons FileUpload 2 for Spring MVC. Register a
+ * {@link org.pembana.tools.multipart.CommonsMultipartResolver} as
+ * {@code multipartResolver} or use it directly with a servlet context.
  *
  * @author Gunnar Hillert
  * @since 1.0

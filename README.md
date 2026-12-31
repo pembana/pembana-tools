@@ -10,8 +10,14 @@ Each library has its own JAR.
 | Artifact in `org.pembana.tools` | Purpose |
 | --- | --- |
 | [`pembana-font-tools`](pembana-font-tools/README.md) | Convert variable WOFF2, TTF and OTF fonts to static TTF or OTF faces in pure Java. |
+| [`pembana-fileupload-spring-mvc`](pembana-fileupload-spring-mvc/README.md) | Use Apache Commons FileUpload 2 with Spring MVC 7 for server-side progress, custom storage and upload limits. |
 
 ## Use in another Maven project
+
+For multipart uploads, see the [FileUpload setup for Spring MVC](pembana-fileupload-spring-mvc/README.md#spring-mvc-setup)
+and [streaming comparison](pembana-fileupload-spring-mvc/README.md#multipart-resolution-and-streaming).
+
+### Font Tools
 
 Build the current development version with `./mvnw clean install` from the
 repository root, then add this dependency to your `pom.xml`. The library
@@ -59,8 +65,8 @@ The build targets Java 21 and includes all test fonts.
 ./mvnw clean verify
 ```
 
-A successful build creates the binary, sources and Javadoc JARs in
-`pembana-font-tools/target/`. This example uses the development snapshot
+A successful build creates the binary, sources and Javadoc JARs in each
+module’s `target/` directory. This font example uses the development snapshot
 from `main`. If you built the M1 tag, use `1.0.0-M1` in the JAR name.
 Choose an unused output filename.
 
@@ -81,3 +87,6 @@ New contributions use the [Apache License 2.0](LICENSE). Font Tools includes
 MIT-licensed code adapted from Calpano/font-engine. See [NOTICE](NOTICE),
 [third-party credits](pembana-font-tools/src/main/resources/META-INF/notices/CREDITS.txt)
 and [test font provenance](pembana-font-tools/src/test/resources/fixtures/README.md).
+
+FileUpload for Spring MVC adapts Spring Framework 5.3.39 under Apache License 2.0.
+See the [Spring source credits](pembana-fileupload-spring-mvc/src/main/resources/META-INF/notices/CREDITS.txt).

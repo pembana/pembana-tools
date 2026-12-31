@@ -92,6 +92,40 @@ jobs:
               "$module/target/Figtree-Bold.ttf" wght=700
           done
           test -s "$module/target/Figtree-Bold.ttf"
+      - name: Check the FileUpload for Spring MVC dependencies, notices and packaged classes
+        shell: bash
+        run: |
+          set -euo pipefail
+          module=pembana-fileupload-spring-mvc
+          tree="$module/target/dependencies.txt"
+          grep -Eq 'jakarta.servlet:jakarta.servlet-api:jar:6\.1\.[0-9]+:provided' "$tree"
+          grep -Eq 'org.springframework:spring-web:jar:7\.[^:]+:compile' "$tree"
+          grep -Eq 'org.apache.commons:commons-fileupload2-jakarta-servlet6:jar:.*:compile' "$tree"
+          if grep -E '(spring-boot|spring-test|spring-webmvc|pembana-font-tools|commons-fileupload:|javax.servlet:|jakarta.servlet-api:).*:(compile|runtime)( |$)' "$tree"; then
+            echo "Unexpected runtime dependency in $module"
+            exit 1
+          fi
+          set -- "$module"/target/"$module"-*.jar
+          test "$#" -eq 3
+          for archive in "$@"; do
+            for notice in LICENSE NOTICE; do
+              unzip -p "$archive" "META-INF/$notice" | cmp - "$notice"
+            done
+            for notice in "$module"/src/main/resources/META-INF/notices/*; do
+              unzip -p "$archive" "META-INF/notices/$(basename "$notice")" | cmp - "$notice"
+            done
+            case "$archive" in
+              *-sources.jar|*-javadoc.jar) continue ;;
+            esac
+            jar tf "$archive" > "$module/target/entries.txt"
+            for type in CommonsMultipartResolver CommonsFileUploadSupport CommonsMultipartFile; do
+              grep -Fxq "org/pembana/tools/multipart/$type.class" "$module/target/entries.txt"
+            done
+            if grep -Eq '^(org/springframework/|example/)|Tests?\.class$' "$module/target/entries.txt"; then
+              echo "Unexpected Spring classes or test fixtures in $archive"
+              exit 1
+            fi
+          done
       - name: Check out the Brotli reference implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

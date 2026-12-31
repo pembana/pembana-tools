@@ -31,20 +31,21 @@
 // Adapted from Spring Framework 5.3.39 for FileUpload 2 and Jakarta Servlet.
 package org.pembana.tools.multipart;
 
-import java.util.Arrays;
-import java.util.HashSet;
+import java.io.File;
 import java.util.List;
 import java.util.Set;
 
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.fileupload2.core.AbstractFileUpload;
-import org.apache.commons.fileupload2.core.DiskFileItemFactory;
 import org.apache.commons.fileupload2.core.FileItem;
+import org.apache.commons.fileupload2.core.FileItemFactory;
 import org.apache.commons.fileupload2.core.FileUploadException;
+import org.apache.commons.fileupload2.core.FileUploadFileCountLimitException;
 import org.apache.commons.fileupload2.core.FileUploadSizeException;
-import org.apache.commons.fileupload2.jakarta.servlet6.JakartaServletDiskFileUpload;
+import org.apache.commons.fileupload2.jakarta.servlet6.JakartaServletFileUpload;
 import org.apache.commons.fileupload2.jakarta.servlet6.JakartaServletRequestContext;
+import org.jspecify.annotations.Nullable;
 import org.springframework.util.Assert;
 import org.springframework.web.context.ServletContextAware;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -53,116 +54,66 @@ import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.web.multipart.MultipartResolver;
 import org.springframework.web.multipart.support.AbstractMultipartHttpServletRequest;
 import org.springframework.web.multipart.support.DefaultMultipartHttpServletRequest;
-import org.springframework.web.util.WebUtils;
 
 /**
- * Servlet-based {@link MultipartResolver} implementation for
- * <a href="https://commons.apache.org/proper/commons-fileupload">Apache Commons FileUpload</a>
- * 2. This resolver variant delegates to a local FileUpload library
- * within the application, providing maximum portability across Servlet containers.
- *
- * <p>Commons FileUpload traditionally parses POST requests with any "multipart/" type.
- * Supported HTTP methods may be customized through {@link #setSupportedMethods}.
- *
- * <p>Provides "maxUploadSize", "maxInMemorySize" and "defaultEncoding" settings as
- * bean properties (inherited from {@link CommonsFileUploadSupport}). See corresponding
- * JakartaServletDiskFileUpload / DiskFileItemFactory properties ("maxSize", "threshold",
- * "headerCharset") for details in terms of defaults and accepted values.
- *
- * <p>Saves temporary files to the servlet container's temporary directory.
- * Needs to be initialized <i>either</i> by an application context <i>or</i>
- * via the constructor that takes a ServletContext (for standalone usage).
- *
- * <p>Note: The common alternative is
- * {@link org.springframework.web.multipart.support.StandardServletMultipartResolver},
- * delegating to the Servlet container's own multipart parser, with configuration to
- * happen at the container level and potentially with container-specific limitations.
+ * Spring MVC multipart resolver backed by Apache Commons FileUpload 2.
+ * Register as {@code multipartResolver} for the dispatcher servlet. Configure
+ * storage, limits and progress before serving requests. Standalone callers
+ * must invoke {@link #cleanupMultipart} when processing finishes.
  *
  * @author Trevor D. Cook
  * @author Juergen Hoeller
  * @author Gunnar Hillert
- * @since 29.09.2003
- * @see #CommonsMultipartResolver(ServletContext)
- * @see #setResolveLazily
- * @see #setSupportedMethods
- * @see org.apache.commons.fileupload2.jakarta.servlet6.JakartaServletDiskFileUpload
- * @see org.apache.commons.fileupload2.core.DiskFileItemFactory
- * @see org.springframework.web.multipart.support.StandardServletMultipartResolver
+ * @since 1.0
  */
-public class CommonsMultipartResolver extends CommonsFileUploadSupport
-		implements MultipartResolver, ServletContextAware {
+public class CommonsMultipartResolver extends CommonsFileUploadSupport implements MultipartResolver, ServletContextAware {
 
-	private boolean resolveLazily = false;
+	private boolean resolveLazily;
 
 	private Set<String> supportedMethods = Set.of("POST");
 
-
 	/**
-	 * Constructor for use as bean. Determines the servlet container's
-	 * temporary directory via the ServletContext passed in as through the
-	 * ServletContextAware interface (typically by a WebApplicationContext).
-	 * @see #setServletContext
-	 * @see org.springframework.web.context.ServletContextAware
-	 * @see org.springframework.web.context.WebApplicationContext
+	 * Create a resolver for bean registration.
 	 */
 	public CommonsMultipartResolver() {
-		super();
 	}
 
 	/**
-	 * Constructor for standalone usage. Determines the servlet container's
-	 * temporary directory via the given ServletContext.
-	 * @param servletContext the ServletContext to use
+	 * Create a standalone resolver using the servlet's temporary directory.
+	 * @param servletContext the host application context
 	 */
 	public CommonsMultipartResolver(ServletContext servletContext) {
-		this();
 		setServletContext(servletContext);
 	}
 
-
 	/**
-	 * Set whether to resolve the multipart request lazily at the time of
-	 * file or parameter access.
-	 * <p>Default is "false", resolving the multipart elements immediately, throwing
-	 * corresponding exceptions at the time of the {@link #resolveMultipart} call.
-	 * Switch this to "true" for lazy multipart parsing, throwing parse exceptions
-	 * once the application attempts to obtain multipart files or parameters.
-	 * @param resolveLazily whether to defer multipart resolution
+	 * Defer parsing until a file or multipart parameter is requested.
+	 * @param resolveLazily true to defer parsing (default false)
 	 */
 	public void setResolveLazily(boolean resolveLazily) {
 		this.resolveLazily = resolveLazily;
 	}
 
 	/**
-	 * Specify supported methods as an array of HTTP method names.
-	 * The traditional Commons FileUpload default is "POST" only.
-	 * <p>When configured as a Spring property value,
-	 * this can be a comma-separated String: e.g. "POST,PUT".
-	 * @param supportedMethods the supported HTTP method names
-	 * @since 5.3.9
+	 * Replace the methods recognized by {@link #isMultipart}. By default only
+	 * POST is recognized. Endpoint authorization remains the caller's responsibility.
+	 * @param supportedMethods complete set of HTTP method names
 	 */
 	public void setSupportedMethods(String... supportedMethods) {
-		this.supportedMethods = new HashSet<>(Arrays.asList(supportedMethods));
+		this.supportedMethods = Set.copyOf(List.of(supportedMethods));
 	}
 
-	/**
-	 * Initialize the underlying {@code org.apache.commons.fileupload2.jakarta.servlet6.JakartaServletDiskFileUpload}
-	 * instance. Can be overridden to use a custom subclass, e.g. for testing purposes.
-	 * @param fileItemFactory the Commons FileItemFactory to use
-	 * @return the new JakartaServletDiskFileUpload instance
-	 */
 	@Override
-	protected JakartaServletDiskFileUpload newFileUpload(DiskFileItemFactory fileItemFactory) {
-		return new JakartaServletDiskFileUpload(fileItemFactory);
+	protected JakartaServletFileUpload<?, ?> newFileUpload(FileItemFactory<?> fileItemFactory) {
+		return new JakartaServletFileUpload<>(fileItemFactory);
 	}
 
 	@Override
 	public void setServletContext(ServletContext servletContext) {
-		if (!isUploadTempDirSpecified()) {
-			setRepository(WebUtils.getTempDir(servletContext).toPath());
+		if (servletContext.getAttribute(ServletContext.TEMPDIR) instanceof File directory) {
+			setServletTempDir(directory.toPath());
 		}
 	}
-
 
 	@Override
 	public boolean isMultipart(HttpServletRequest request) {
@@ -171,74 +122,96 @@ public class CommonsMultipartResolver extends CommonsFileUploadSupport
 	}
 
 	@Override
-	public MultipartHttpServletRequest resolveMultipart(final HttpServletRequest request) throws MultipartException {
+	public MultipartHttpServletRequest resolveMultipart(HttpServletRequest request) throws MultipartException {
 		Assert.notNull(request, "Request must not be null");
 		if (this.resolveLazily) {
 			return new DefaultMultipartHttpServletRequest(request) {
+
+				private @Nullable MultipartException failure;
+
 				@Override
 				protected void initializeMultipart() {
-					MultipartParsingResult parsingResult = parseRequest(request);
-					setMultipartFiles(parsingResult.getMultipartFiles());
-					setMultipartParameters(parsingResult.getMultipartParameters());
-					setMultipartParameterContentTypes(parsingResult.getMultipartParameterContentTypes());
+					if (this.failure != null) {
+						throw this.failure;
+					}
+					try {
+						MultipartParsingResult result = parseRequest(request);
+						setMultipartParameters(result.getMultipartParameters());
+						setMultipartParameterContentTypes(result.getMultipartParameterContentTypes());
+						setMultipartFiles(result.getMultipartFiles());
+					}
+					catch (MultipartException ex) {
+						this.failure = ex;
+						throw ex;
+					}
 				}
+
 			};
 		}
-		else {
-			MultipartParsingResult parsingResult = parseRequest(request);
-			return new DefaultMultipartHttpServletRequest(request, parsingResult.getMultipartFiles(),
-					parsingResult.getMultipartParameters(), parsingResult.getMultipartParameterContentTypes());
-		}
+		MultipartParsingResult result = parseRequest(request);
+		return new DefaultMultipartHttpServletRequest(request, result.getMultipartFiles(),
+				result.getMultipartParameters(), result.getMultipartParameterContentTypes());
 	}
 
 	/**
-	 * Parse the given servlet request, resolving its multipart elements.
-	 * @param request the request to parse
-	 * @return the parsing result
-	 * @throws MultipartException if multipart resolution failed.
+	 * Parse the request and release items that are no longer needed after conversion.
+	 * @param request the unconsumed servlet request
+	 * @return fields and staged uploads for Spring
+	 * @throws MultipartException on a parsing, storage or conversion failure
 	 */
 	protected MultipartParsingResult parseRequest(HttpServletRequest request) throws MultipartException {
-		String encoding = determineEncoding(request);
-		JakartaServletDiskFileUpload fileUpload = prepareFileUpload(encoding);
 		try {
-			List<? extends FileItem<?>> fileItems = fileUpload.parseRequest(request);
-			return parseFileItems(fileItems, encoding);
+			String encoding = determineEncoding(request);
+			List<? extends FileItem<?>> items = prepareFileUpload(encoding).parseRequest(request);
+			boolean converted = false;
+			try {
+				MultipartParsingResult result = parseFileItems(items, encoding);
+				converted = true;
+				return result;
+			}
+			finally {
+				for (FileItem<?> item : items) {
+					if (!converted || item.isFormField()) {
+						deleteItem(item);
+					}
+				}
+			}
+		}
+		catch (FileUploadFileCountLimitException ex) {
+			// FileUpload models the number of items as a size, but the unit is not bytes.
+			throw new MultipartException("Too many multipart items", ex);
 		}
 		catch (FileUploadSizeException ex) {
 			throw new MaxUploadSizeExceededException(ex.getPermitted(), ex);
 		}
-		catch (FileUploadException ex) {
+		catch (MultipartException ex) {
+			throw ex;
+		}
+		catch (FileUploadException | RuntimeException ex) {
 			throw new MultipartException("Failed to parse multipart servlet request", ex);
 		}
 	}
 
 	/**
-	 * Determine the encoding for the given request.
-	 * Can be overridden in subclasses.
-	 * <p>The default implementation checks the request encoding,
-	 * falling back to the default encoding specified for this resolver.
-	 * @param request current HTTP request
-	 * @return the encoding for the request (never {@code null})
-	 * @see jakarta.servlet.ServletRequest#getCharacterEncoding
-	 * @see #setDefaultEncoding
+	 * Determine the encoding of multipart headers and the fallback for fields.
+	 * @param request the current request
+	 * @return the request encoding or the configured default
 	 */
 	protected String determineEncoding(HttpServletRequest request) {
 		String encoding = request.getCharacterEncoding();
-		if (encoding == null) {
-			encoding = getDefaultEncoding();
-		}
-		return encoding;
+		return (encoding != null) ? encoding : getDefaultEncoding();
 	}
 
 	@Override
 	public void cleanupMultipart(MultipartHttpServletRequest request) {
-		if (!(request instanceof AbstractMultipartHttpServletRequest multipart) || multipart.isResolved()) {
-			try {
-				cleanupFileItems(request.getMultiFileMap());
-			}
-			catch (Throwable ex) {
-				this.logger.warn("Failed to perform multipart cleanup for servlet request", ex);
-			}
+		if (request instanceof AbstractMultipartHttpServletRequest multipart && !multipart.isResolved()) {
+			return;
+		}
+		try {
+			cleanupFileItems(request.getMultiFileMap());
+		}
+		catch (RuntimeException ex) {
+			this.logger.warn("Failed to clean up multipart request", ex);
 		}
 	}
 

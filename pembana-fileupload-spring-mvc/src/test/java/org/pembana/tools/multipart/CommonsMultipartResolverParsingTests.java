@@ -17,9 +17,13 @@
 package org.pembana.tools.multipart;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.apache.commons.fileupload2.core.FileUploadByteCountLimitException;
+import org.apache.commons.fileupload2.core.FileUploadFileCountLimitException;
 import org.apache.commons.fileupload2.core.FileUploadSizeException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,6 +34,8 @@ import org.springframework.web.multipart.MultipartHttpServletRequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 /**
  * Exercise the resolver with raw bodies and the real FileUpload parser.
@@ -87,15 +93,22 @@ class CommonsMultipartResolverParsingTests {
 	}
 
 	@Test
-	void defersParsingUntilFirstAccess() {
+	void defersProgressAndStorageUntilFirstAccess() {
 		this.resolver.setResolveLazily(true);
+		TestStorage storage = new TestStorage();
+		this.resolver.setFileItemFactory(storage);
+		AtomicInteger callbacks = new AtomicInteger();
+		this.resolver.setProgressListener((bytes, total, items) -> callbacks.incrementAndGet());
 		UploadRequest request = new UploadRequest(UploadRequest.file("a") + UploadRequest.field("b"));
 		this.resolver.cleanupMultipart(this.resolver.resolveMultipart(request));
+		assertThat(callbacks).hasValue(0);
+		assertThat(storage.items()).isEmpty();
 		assertThat(request.reads()).isZero();
 		var parsed = this.resolver.resolveMultipart(request);
 		assertThat(parsed.getFiles("images")).hasSize(1);
 		assertThat(parsed.getParameter("tag")).isEqualTo("b");
 		assertThat(request.reads()).isOne();
+		assertThat(callbacks.get()).isPositive();
 		this.resolver.cleanupMultipart(parsed);
 	}
 
@@ -137,15 +150,31 @@ class CommonsMultipartResolverParsingTests {
 		this.resolver.cleanupMultipart(parsed);
 	}
 
-	@Test
-	void enforcesFileLimitOnAlternateParser() {
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	void preservesFileLimitAndCallbacksOnAlternateParser(boolean lazy) {
+		this.resolver.setResolveLazily(lazy);
+		this.resolver.setMaxUploadSize(1024);
 		this.resolver.setMaxUploadSizePerFile(3);
-		UploadRequest request = new UploadRequest(UploadRequest.file("four")).unknownLength();
-		request.setCharacterEncoding(StandardCharsets.UTF_8);
+		List<Long> totals = new ArrayList<>();
+		this.resolver.setProgressListener((bytes, length, part) -> totals.add(length));
+		this.resolver.setMaxInMemorySize(100);
+		for (String part : List.of(UploadRequest.file("four"), UploadRequest.field("four"))) {
+			UploadRequest request = new UploadRequest(part).unknownLength();
+			request.setCharacterEncoding(StandardCharsets.UTF_8);
+			assertThatExceptionOfType(MaxUploadSizeExceededException.class)
+				.isThrownBy(() -> resolveAndRead(request))
+				.satisfies((ex) -> assertThat(ex.getMaxUploadSize()).isEqualTo(3))
+				.withCauseInstanceOf(FileUploadByteCountLimitException.class);
+		}
+		assertThat(totals).isNotEmpty().containsOnly(-1L);
+		resolveAndRead(new UploadRequest(UploadRequest.file("ab") + UploadRequest.file("abc")));
+		this.resolver.setMaxUploadSizePerFile(0);
+		resolveAndRead(new UploadRequest(UploadRequest.file("")));
 		assertThatExceptionOfType(MaxUploadSizeExceededException.class)
-			.isThrownBy(() -> resolveAndRead(request))
-			.satisfies((ex) -> assertThat(ex.getMaxUploadSize()).isEqualTo(3))
-			.withCauseInstanceOf(FileUploadByteCountLimitException.class);
+			.isThrownBy(() -> resolveAndRead(new UploadRequest(UploadRequest.file("a"))));
+		this.resolver.setMaxUploadSizePerFile(-1);
+		resolveAndRead(new UploadRequest(UploadRequest.file("abcd")));
 	}
 
 	@ParameterizedTest
@@ -171,10 +200,41 @@ class CommonsMultipartResolverParsingTests {
 	}
 
 	@Test
-	void rejectsMissingBoundary() {
+	void distinguishesItemCountsFromByteLimits() {
+		this.resolver.getFileUpload().setMaxFileCount(1);
+		this.resolver.getFileUpload().setMaxPartHeaderSize(128);
+		this.resolver.setFileItemFactory(new TestStorage());
+		assertThatExceptionOfType(MultipartException.class)
+			.isThrownBy(() -> resolveAndRead(new UploadRequest(UploadRequest.field("a") + UploadRequest.file("b"))))
+			.isExactlyInstanceOf(MultipartException.class)
+			.withCauseInstanceOf(FileUploadFileCountLimitException.class);
+		var oversized = new UploadRequest(UploadRequest.part("tag", "\r\nX-Metadata: " + "v".repeat(128), "a"));
+		assertThatExceptionOfType(MaxUploadSizeExceededException.class).isThrownBy(() -> resolveAndRead(oversized))
+			.satisfies((ex) -> assertThat(ex.getMaxUploadSize()).isEqualTo(128));
+	}
+
+	@Test
+	void rejectsInvalidLimitsAndMissingBoundary() {
+		assertThatIllegalArgumentException().isThrownBy(() -> this.resolver.setMaxInMemorySize(-2));
+		assertThatIllegalArgumentException().isThrownBy(() -> this.resolver.setMaxUploadSize(-2));
+		assertThatIllegalArgumentException().isThrownBy(() -> this.resolver.setMaxUploadSizePerFile(-2));
 		UploadRequest request = new UploadRequest("");
 		request.setContentType("multipart/form-data");
 		assertThatExceptionOfType(MultipartException.class).isThrownBy(() -> this.resolver.resolveMultipart(request));
+	}
+
+	@Test
+	void remembersLazyFailureWithoutReopeningTheStream() {
+		this.resolver.setResolveLazily(true);
+		this.resolver.setMaxUploadSizePerFile(1);
+		UploadRequest request = new UploadRequest(UploadRequest.file("xx"));
+		var parsed = this.resolver.resolveMultipart(request);
+		var first = Objects.requireNonNull(catchThrowableOfType(MaxUploadSizeExceededException.class,
+				() -> parsed.getFile("images")));
+		assertThatExceptionOfType(MultipartException.class).isThrownBy(() -> parsed.getParameter("tag"))
+			.isSameAs(first);
+		this.resolver.cleanupMultipart(parsed);
+		assertThat(request.reads()).isOne();
 	}
 
 	private void resolveAndRead(UploadRequest request) {

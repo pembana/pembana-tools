@@ -7,6 +7,12 @@ Maven group ID `org.pembana.tools`. When upgrading from M1, change the group ID,
 update Java imports and any `requires` directive to `org.pembana.tools.font`,
 and recompile. The artifact ID and CLI arguments are unchanged.
 
+**[Pembana FileUpload for Spring MVC](pembana-fileupload-spring-mvc/README.md)** brings the
+Spring 5.3.39 Commons multipart resolver to Spring MVC 7 and Apache Commons
+FileUpload 2. It supports server-side progress, custom storage and eager or
+lazy parsing. The resolver accepts multipart POST by default. Applications
+can enable additional methods.
+
 ## 1.0.0-M1
 
 The first milestone of Pembana™ Tools introduces **Pembana Font Tools**, a pure
