@@ -1,6 +1,7 @@
 # Pembana™ Tools
 
 [![Maven CI](https://github.com/pembana/pembana-tools/actions/workflows/maven.yml/badge.svg?branch=main)](https://github.com/pembana/pembana-tools/actions/workflows/maven.yml)
+[![Maven Central](https://img.shields.io/maven-central/v/org.pembana.tools/pembana-tools)](https://central.sonatype.com/artifact/org.pembana.tools/pembana-tools)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-green)](LICENSE)
 
 Independent Java libraries for Pembana and other applications. The root
