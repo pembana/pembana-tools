@@ -85,13 +85,14 @@ public abstract class CommonsFileUploadSupport {
 	/**
 	 * Create support with FileUpload's default storage and size settings.
 	 */
-	public CommonsFileUploadSupport() {
+	protected CommonsFileUploadSupport() {
 	}
 
 	/**
 	 * Return the active storage factory.
 	 * @return the factory for fields and files
 	 */
+	@SuppressWarnings("java:S1452") // The configured storage determines the item type.
 	public FileItemFactory<?> getFileItemFactory() {
 		return getFileUpload().getFileItemFactory();
 	}
@@ -114,6 +115,7 @@ public abstract class CommonsFileUploadSupport {
 	 * accepting requests, for example to set a maximum number of parts.
 	 * @return the configured parser
 	 */
+	@SuppressWarnings("java:S1452") // The parser uses the application's choice of factory and item type.
 	public synchronized JakartaServletFileUpload<?, ?> getFileUpload() {
 		if (this.fileUpload == null) {
 			this.fileUpload = newFileUpload(storageFactory());
@@ -189,9 +191,10 @@ public abstract class CommonsFileUploadSupport {
 
 	void setServletTempDir(Path path) {
 		this.servletTempDir = path;
-		if (this.customFactory == null && !isUploadTempDirSpecified()) {
-			refreshStorage();
+		if (this.customFactory != null || isUploadTempDirSpecified()) {
+			return;
 		}
+		refreshStorage();
 	}
 
 	/**
@@ -226,6 +229,7 @@ public abstract class CommonsFileUploadSupport {
 	 * Build the default storage factory. An explicitly supplied factory takes precedence.
 	 * @return a factory configured for the current threshold and temporary directory
 	 */
+	@SuppressWarnings("java:S1452") // Subclasses may supply a factory for a different item type.
 	protected FileItemFactory<?> newFileItemFactory() {
 		DiskFileItemFactory.Builder builder = DiskFileItemFactory.builder();
 		if (this.threshold != null) {
@@ -243,6 +247,7 @@ public abstract class CommonsFileUploadSupport {
 	 * @param fileItemFactory the factory for all parsed items
 	 * @return a new parser
 	 */
+	@SuppressWarnings("java:S1452") // The supplied factory determines the parser's type arguments.
 	protected abstract JakartaServletFileUpload<?, ?> newFileUpload(FileItemFactory<?> fileItemFactory);
 
 	private JakartaServletFileUpload<?, ?> copyParser(JakartaServletFileUpload<?, ?> source, FileItemFactory<?> factory) {
@@ -261,6 +266,7 @@ public abstract class CommonsFileUploadSupport {
 	 * @param encoding the request's header encoding
 	 * @return the shared parser or a request-specific copy
 	 */
+	@SuppressWarnings("java:S1452") // Request-specific parsers retain the configured storage types.
 	protected JakartaServletFileUpload<?, ?> prepareFileUpload(@Nullable String encoding) {
 		JakartaServletFileUpload<?, ?> parser = getFileUpload();
 		if (encoding != null) {
@@ -356,6 +362,7 @@ public abstract class CommonsFileUploadSupport {
 	/**
 	 * Files, parameter values and field content types used to initialize a request.
 	 */
+	@SuppressWarnings("ClassCanBeRecord") // Preserve the extensible Spring 5.3 type and its getters.
 	protected static class MultipartParsingResult {
 
 		private final MultiValueMap<String, MultipartFile> multipartFiles;

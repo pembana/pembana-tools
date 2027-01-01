@@ -60,6 +60,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class CommonsMultipartFile implements MultipartFile {
 
 	/** Logger available to subclasses. */
+	@SuppressWarnings("unused") // Retained for subclasses migrating from Spring 5.3.
 	protected static final Log logger = LogFactory.getLog(CommonsMultipartFile.class);
 
 	/** The backing FileUpload item. */
@@ -85,6 +86,7 @@ public class CommonsMultipartFile implements MultipartFile {
 	 * Return the underlying item, valid during request processing.
 	 * @return the item supplied to the constructor
 	 */
+	@SuppressWarnings("java:S1452") // The storage factory determines the backing item type.
 	public final FileItem<?> getFileItem() {
 		return this.fileItem;
 	}
