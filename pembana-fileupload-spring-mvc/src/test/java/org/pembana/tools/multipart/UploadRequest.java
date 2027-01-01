@@ -19,6 +19,7 @@ package org.pembana.tools.multipart;
 import java.nio.charset.StandardCharsets;
 
 import jakarta.servlet.ServletInputStream;
+import org.jspecify.annotations.NullMarked;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 /**
@@ -27,6 +28,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
  * @author Gunnar Hillert
  * @since 1.0
  */
+@NullMarked
 final class UploadRequest extends MockHttpServletRequest {
 
 	private boolean unknownLength;

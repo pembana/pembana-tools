@@ -48,6 +48,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.fileupload2.core.DiskFileItem;
 import org.apache.commons.fileupload2.core.DiskFileItemFactory;
 import org.apache.commons.fileupload2.core.FileItemFactory;
+import org.jspecify.annotations.NullMarked;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -78,6 +79,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @author Gunnar Hillert
  * @since 1.0
  */
+@NullMarked
 class CommonsMultipartResolverTests {
 
 	@TempDir
@@ -210,10 +212,10 @@ class CommonsMultipartResolverTests {
 		MultipartFile file2x = Objects.requireNonNull(request.getFile("field2x"));
 
 		Map<String, MultipartFile> fileMap = request.getFileMap();
-		assertThat(fileMap).containsOnlyKeys("field1", "field2", "field2x");
-		assertThat(fileMap.get("field1")).isEqualTo(file1);
-		assertThat(fileMap.get("field2")).isEqualTo(file2);
-		assertThat(fileMap.get("field2x")).isEqualTo(file2x);
+		assertThat(fileMap).containsOnlyKeys("field1", "field2", "field2x")
+			.containsEntry("field1", file1)
+			.containsEntry("field2", file2)
+			.containsEntry("field2x", file2x);
 
 		MultiValueMap<String, MultipartFile> multiFileMap = request.getMultiFileMap();
 		assertThat(multiFileMap).containsOnlyKeys("field1", "field2", "field2x");
@@ -273,7 +275,7 @@ class CommonsMultipartResolverTests {
 
 		List<Path> files = stagedFiles(request);
 		resolver.cleanupMultipart(request);
-		assertThat(files).allSatisfy((path) -> assertThat(path).doesNotExist());
+		assertThat(files).hasSize(4).allSatisfy((path) -> assertThat(path).doesNotExist());
 
 		request = resolver.resolveMultipart(upload(true));
 		binder.setBindEmptyMultipartFiles(false);
@@ -376,7 +378,9 @@ class CommonsMultipartResolverTests {
 		return (raw, response) -> {
 			AbstractMultipartHttpServletRequest request = (AbstractMultipartHttpServletRequest) raw;
 			assertThat(request.getRequest()).isSameAs(originalRequest);
-			files.addAll(stagedFiles(request));
+			List<Path> staged = stagedFiles(request);
+			assertThat(staged).hasSize(4);
+			files.addAll(staged);
 		};
 	}
 
@@ -389,7 +393,6 @@ class CommonsMultipartResolverTests {
 				files.add(item.getPath());
 			}
 		}
-		assertThat(files).hasSize(4);
 		return files;
 	}
 
@@ -413,7 +416,8 @@ class CommonsMultipartResolverTests {
 
 		private byte @Nullable [] field2;
 
-		public void setField1(MultipartFile[] field1) {
+		@SuppressWarnings("unused") // Invoked reflectively by ServletRequestDataBinder.
+		public void setField1(MultipartFile @Nullable [] field1) {
 			this.field1 = field1;
 		}
 
@@ -421,7 +425,8 @@ class CommonsMultipartResolverTests {
 			return this.field1;
 		}
 
-		public void setField2(byte[] field2) {
+		@SuppressWarnings("unused") // Invoked reflectively by ServletRequestDataBinder.
+		public void setField2(byte @Nullable [] field2) {
 			this.field2 = field2;
 		}
 
@@ -437,7 +442,8 @@ class CommonsMultipartResolverTests {
 
 		private @Nullable String field2;
 
-		public void setField1(String[] field1) {
+		@SuppressWarnings("unused") // Invoked reflectively by ServletRequestDataBinder.
+		public void setField1(String @Nullable [] field1) {
 			this.field1 = field1;
 		}
 
@@ -445,7 +451,8 @@ class CommonsMultipartResolverTests {
 			return this.field1;
 		}
 
-		public void setField2(String field2) {
+		@SuppressWarnings("unused") // Invoked reflectively by ServletRequestDataBinder.
+		public void setField2(@Nullable String field2) {
 			this.field2 = field2;
 		}
 

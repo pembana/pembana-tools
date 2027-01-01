@@ -89,8 +89,9 @@ class SpringIntegrationTests {
 			assertThat(callbacks.get()).isPositive();
 			resolver.setMaxUploadSizePerFile(2);
 			var oversized = new UploadRequest(UploadRequest.file("too large"));
+			var oversizedResponse = new MockHttpServletResponse();
 			assertThatExceptionOfType(MaxUploadSizeExceededException.class)
-				.isThrownBy(() -> filter.doFilter(oversized, new MockHttpServletResponse(), (raw, response) -> {
+				.isThrownBy(() -> filter.doFilter(oversized, oversizedResponse, (raw, response) -> {
 					throw new AssertionError("Oversized request reached the controller");
 				}));
 			assertThat(storage.items().getLast().deletions()).isOne();

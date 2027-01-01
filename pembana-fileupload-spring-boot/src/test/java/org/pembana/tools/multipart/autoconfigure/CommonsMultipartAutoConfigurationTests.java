@@ -97,8 +97,9 @@ class CommonsMultipartAutoConfigurationTests {
 				assertThat(resolver.isMultipart(request("PATCH", "multipart/form-data"))).isFalse();
 				var request = request("PUT", "multipart/form-data");
 				assertThat(resolver.isMultipart(request)).isTrue();
-				String body = "--part\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dir/name.txt\""
-						+ "\r\n\r\ntest\r\n--part--\r\n";
+				String body = String.join("\r\n", "--part",
+						"Content-Disposition: form-data; name=\"file\"; filename=\"dir/name.txt\"",
+						"", "test", "--part--", "");
 				request.setContent(body.getBytes(StandardCharsets.UTF_8));
 				var parsed = (AbstractMultipartHttpServletRequest) resolver.resolveMultipart(request);
 				try {

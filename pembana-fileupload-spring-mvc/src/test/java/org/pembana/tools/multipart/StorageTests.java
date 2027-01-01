@@ -24,6 +24,7 @@ import java.nio.file.Path;
 import jakarta.servlet.ServletContext;
 import org.apache.commons.fileupload2.core.DiskFileItem;
 import org.apache.commons.fileupload2.core.DiskFileItemFactory;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -196,13 +197,12 @@ class StorageTests {
 				+ UploadRequest.part("tag", "\r\nContent-Type: text/plain; charset=no-such-encoding", "a")
 				+ UploadRequest.file("last"));
 		assertThatExceptionOfType(MultipartException.class)
-			.isThrownBy(() -> this.resolver.resolveMultipart(invalid).getFile("images"))
+			.isThrownBy(parsingStep(invalid, lazy))
 			.withCauseInstanceOf(IllegalArgumentException.class);
 		assertThat(this.storage.items()).hasSize(3).allSatisfy((item) -> assertThat(item.deletions()).isOne());
 		var truncated = new UploadRequest("");
 		truncated.setContent((UploadRequest.file("two") + UploadRequest.file("unfinished")).getBytes(StandardCharsets.UTF_8));
-		assertThatExceptionOfType(MultipartException.class)
-			.isThrownBy(() -> this.resolver.resolveMultipart(truncated).getFile("images"));
+		assertThatExceptionOfType(MultipartException.class).isThrownBy(parsingStep(truncated, lazy));
 		assertThat(this.storage.items()).hasSize(5).allSatisfy((item) -> assertThat(item.deletions()).isOne());
 	}
 
@@ -212,8 +212,8 @@ class StorageTests {
 		this.resolver.setMaxInMemorySize(1);
 		this.resolver.setMaxUploadSizePerFile(100);
 		var parts = UploadRequest.field("large field") + UploadRequest.file("x".repeat(20000));
-		assertThatExceptionOfType(MultipartException.class)
-			.isThrownBy(() -> this.resolver.resolveMultipart(new UploadRequest(parts)));
+		var oversized = new UploadRequest(parts);
+		assertThatExceptionOfType(MultipartException.class).isThrownBy(() -> this.resolver.resolveMultipart(oversized));
 		assertThat(this.directory).isEmptyDirectory();
 		this.resolver.setMaxUploadSizePerFile(-1);
 		var error = new IllegalStateException("listener failed");
@@ -222,8 +222,9 @@ class StorageTests {
 				throw error;
 			}
 		});
+		var interrupted = new UploadRequest(parts);
 		assertThatExceptionOfType(MultipartException.class)
-			.isThrownBy(() -> this.resolver.resolveMultipart(new UploadRequest(parts))).withCause(error);
+			.isThrownBy(() -> this.resolver.resolveMultipart(interrupted)).withCause(error);
 		assertThat(this.directory).isEmptyDirectory();
 	}
 
@@ -234,6 +235,14 @@ class StorageTests {
 		this.storage.items().get(1).failDeletion();
 		this.resolver.cleanupMultipart(parsed);
 		assertThat(this.storage.items()).allSatisfy((item) -> assertThat(item.deletions()).isOne());
+	}
+
+	private ThrowingCallable parsingStep(UploadRequest request, boolean lazy) {
+		if (lazy) {
+			var parsed = this.resolver.resolveMultipart(request);
+			return () -> parsed.getFile("images");
+		}
+		return () -> this.resolver.resolveMultipart(request);
 	}
 
 	private static UploadRequest twoFilesAndFields() {

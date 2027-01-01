@@ -171,8 +171,9 @@ class CommonsMultipartResolverParsingTests {
 		resolveAndRead(new UploadRequest(UploadRequest.file("ab") + UploadRequest.file("abc")));
 		this.resolver.setMaxUploadSizePerFile(0);
 		resolveAndRead(new UploadRequest(UploadRequest.file("")));
+		var nonEmpty = new UploadRequest(UploadRequest.file("a"));
 		assertThatExceptionOfType(MaxUploadSizeExceededException.class)
-			.isThrownBy(() -> resolveAndRead(new UploadRequest(UploadRequest.file("a"))));
+			.isThrownBy(() -> resolveAndRead(nonEmpty));
 		this.resolver.setMaxUploadSizePerFile(-1);
 		resolveAndRead(new UploadRequest(UploadRequest.file("abcd")));
 	}
@@ -204,8 +205,9 @@ class CommonsMultipartResolverParsingTests {
 		this.resolver.getFileUpload().setMaxFileCount(1);
 		this.resolver.getFileUpload().setMaxPartHeaderSize(128);
 		this.resolver.setFileItemFactory(new TestStorage());
+		var twoParts = new UploadRequest(UploadRequest.field("a") + UploadRequest.file("b"));
 		assertThatExceptionOfType(MultipartException.class)
-			.isThrownBy(() -> resolveAndRead(new UploadRequest(UploadRequest.field("a") + UploadRequest.file("b"))))
+			.isThrownBy(() -> resolveAndRead(twoParts))
 			.isExactlyInstanceOf(MultipartException.class)
 			.withCauseInstanceOf(FileUploadFileCountLimitException.class);
 		var oversized = new UploadRequest(UploadRequest.part("tag", "\r\nX-Metadata: " + "v".repeat(128), "a"));
