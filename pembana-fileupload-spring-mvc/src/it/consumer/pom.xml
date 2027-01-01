@@ -59,6 +59,17 @@
 				<spring.version>7.1.1</spring.version>
 				<excluded.test>**/PlainMvcTests.java</excluded.test>
 			</properties>
+			<dependencyManagement>
+				<dependencies>
+					<dependency>
+						<groupId>tools.jackson</groupId>
+						<artifactId>jackson-bom</artifactId>
+						<version>@jackson-bom.version@</version>
+						<type>pom</type>
+						<scope>import</scope>
+					</dependency>
+				</dependencies>
+			</dependencyManagement>
 			<dependencies>
 				<dependency>
 					<groupId>org.springframework.boot</groupId>
