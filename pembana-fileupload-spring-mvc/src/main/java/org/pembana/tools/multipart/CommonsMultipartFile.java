@@ -34,7 +34,6 @@ package org.pembana.tools.multipart;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.Serializable;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -48,17 +47,17 @@ import org.springframework.util.Assert;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * Spring view of a staged FileUpload item. The item belongs to the current request.
- * Serialization requires a serializable item, which the default disk factory does
- * not provide.
+ * Spring view of a staged FileUpload item for the current request.
+ * This class does not implement {@code Serializable}. To keep the contents
+ * beyond request cleanup, use {@link #transferTo(Path)} to copy them to
+ * application-managed storage before the request completes.
  *
  * @author Trevor D. Cook
  * @author Juergen Hoeller
  * @author Gunnar Hillert
  * @since 1.0
  */
-@SuppressWarnings("serial")
-public class CommonsMultipartFile implements MultipartFile, Serializable {
+public class CommonsMultipartFile implements MultipartFile {
 
 	/** Logger available to subclasses. */
 	protected static final Log logger = LogFactory.getLog(CommonsMultipartFile.class);

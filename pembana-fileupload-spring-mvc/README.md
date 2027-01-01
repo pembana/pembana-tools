@@ -221,8 +221,11 @@ There are no classes in Spring’s namespace and no FileUpload 1.x dependency.
   `MultipartParsingResult` still carries files, values and content types.
   See the [consumer subclass](src/it/consumer/src/test/java/example/UploadScenario.java).
 - `CommonsMultipartFile.getBytes()` declares `IOException` as permitted by
-  Spring’s interface. The wrapper can only be serialized if the underlying
-  item supports serialization. M5’s `DiskFileItem` does not.
+  Spring’s interface.
+- `CommonsMultipartFile` no longer implements `Serializable`. If you need the
+  upload after [request cleanup](#who-releases-the-files), copy it to
+  persistent storage with `transferTo(Path)` before the request completes.
+  Store a stable identifier for the saved file in the session or job payload.
 - Invalid field encodings fail conversion. The resolver releases staged
   items and reports a `MultipartException` with the original cause.
 
