@@ -2,21 +2,62 @@
 
 ## Unreleased
 
-**Breaking change for Font Tools.** The parent POM and libraries now use the
-Maven group ID `org.pembana.tools`. When upgrading from M1, change the group ID,
-update Java imports and any `requires` directive to `org.pembana.tools.font`,
-and recompile. The artifact ID and CLI arguments are unchanged.
+M2 brings Apache Commons FileUpload 2 to Spring MVC 7 and Spring Boot 4.2.
+You can track how many bytes reach your application and choose where to
+store incoming files while keeping your existing `MultipartFile` controllers.
+Font Tools moves to the new `org.pembana.tools` namespace.
 
-**[Pembana FileUpload for Spring MVC](pembana-fileupload-spring-mvc/README.md)** brings the
-Spring 5.3.39 Commons multipart resolver to Spring MVC 7 and Apache Commons
-FileUpload 2. It supports server-side progress, custom storage and eager or
-lazy parsing. The resolver accepts multipart POST by default. Applications
-can enable additional methods.
+### ⚠️ Before You Start
 
-**[Pembana FileUpload for Spring Boot](pembana-fileupload-spring-boot/README.md)**
-automatically selects the Commons resolver in Spring MVC applications. It
-reuses Boot's multipart settings, adds Commons limits and supports progress
-listeners, storage factories and ordered resolver customizers.
+- **Breaking change for Font Tools users upgrading from M1.** Change the Maven
+  group ID from `com.pembana.tools` to `org.pembana.tools`. Update imports and
+  the Java module name from `com.pembana.tools.font` to `org.pembana.tools.font`,
+  then recompile. The artifact ID and CLI arguments are unchanged.
+  [Module setup](pembana-font-tools/README.md#use-the-java-module)
+- Use Java 21 or later. Both upload libraries use Apache Commons FileUpload
+  `2.0.0-M5`, itself a milestone. The MVC resolver requires Jakarta Servlet 6.1.
+- The Boot starter activates automatically. Review
+  [parser ownership](pembana-fileupload-spring-boot/README.md#parser-ownership-and-opting-out)
+  if another servlet needs container multipart parsing.
+
+### ⭐ New Features
+
+- **[FileUpload for Spring MVC](pembana-fileupload-spring-mvc/README.md#spring-mvc-setup)**
+  adds `pembana-fileupload-spring-mvc`. Register a `CommonsMultipartResolver`
+  to parse uploads eagerly or on first access. The default is POST only.
+  You can enable other methods and set limits on requests, files and parts.
+- **[Server-side progress](pembana-fileupload-spring-mvc/README.md#progress-at-the-server)**
+  reports bytes read by the application. This is useful when a proxy buffers
+  an upload and the browser reaches 100% before the application starts reading.
+- **[Custom storage](pembana-fileupload-spring-mvc/README.md#storage-and-cleanup)**
+  lets you supply a `FileItemFactory` to stage parts in your own store or
+  compute a checksum while receiving a file.
+- **[FileUpload for Spring Boot](pembana-fileupload-spring-boot/README.md#getting-started)**
+  adds `pembana-fileupload-spring-boot`. The starter uses
+  `spring.servlet.multipart` settings and adds Commons options under
+  `pembana.fileupload`. Supply a progress listener, storage factory or
+  [resolver customizers](pembana-fileupload-spring-boot/README.md#extension-points)
+  as Spring beans.
+
+### 📔 Documentation
+
+- [Migrate from Spring 5.3](pembana-fileupload-spring-mvc/README.md#migrating-from-spring-53)
+  and trace the [original Spring Framework 5.3.39 sources and tests](pembana-fileupload-spring-mvc/README.md#project-provenance).
+- [Compare multipart resolution and streaming](pembana-fileupload-spring-mvc/README.md#multipart-resolution-and-streaming)
+  to decide when to use the resolver or consume parts directly.
+
+### 🔨 Compatibility Checks
+
+- The [consumer tests](pembana-fileupload-spring-mvc/src/it/consumer/pom.xml)
+  run the packaged MVC library with Spring MVC 7.0 and with Spring Boot 4.2
+  on Spring MVC 7.1. The build runs on JDK 21 and 25.
+
+### ❤️ Contributors
+
+- [Gunnar Hillert](https://github.com/ghillert)
+
+The MVC library adapts code and tests from the Spring Framework contributors.
+[Source credits](pembana-fileupload-spring-mvc/src/main/resources/META-INF/notices/CREDITS.txt)
 
 ## 1.0.0-M1
 

@@ -15,21 +15,23 @@ Each library has its own JAR.
 
 ## Use in another Maven project
 
+The examples use `org.pembana.tools` version `1.0.0-M2` and require Java 21 or later.
+To try the development version, run `./mvnw clean install` from the repository
+root and use `1.0.0-SNAPSHOT` instead.
+
 For multipart uploads, choose the [Spring Boot starter](pembana-fileupload-spring-boot/README.md)
 or [manual Spring MVC setup](pembana-fileupload-spring-mvc/README.md#spring-mvc-setup).
 See how [multipart resolution compares with streaming](pembana-fileupload-spring-mvc/README.md#multipart-resolution-and-streaming).
 
 ### Font Tools
 
-Build the current development version with `./mvnw clean install` from the
-repository root, then add this dependency to your `pom.xml`. The library
-requires Java 21 or later and uses only `java.base` at runtime.
+Add this dependency to your `pom.xml`. The library uses only `java.base` at runtime.
 
 ```xml
 <dependency>
     <groupId>org.pembana.tools</groupId>
     <artifactId>pembana-font-tools</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
+    <version>1.0.0-M2</version>
 </dependency>
 ```
 
@@ -68,12 +70,12 @@ The build targets Java 21 and includes all test fonts.
 ```
 
 A successful build creates the binary, sources and Javadoc JARs in each
-module’s `target/` directory. This font example uses the development snapshot
-from `main`. If you built the M1 tag, use `1.0.0-M1` in the JAR name.
+module’s `target/` directory. This font example uses the M2 JAR.
+If you built `main`, use `1.0.0-SNAPSHOT` in the JAR name.
 Choose an unused output filename.
 
 ```sh
-java -jar pembana-font-tools/target/pembana-font-tools-1.0.0-SNAPSHOT.jar \
+java -jar pembana-font-tools/target/pembana-font-tools-1.0.0-M2.jar \
     pembana-font-tools/src/test/resources/fixtures/figtree/Figtree-Variable.woff2 \
     pembana-font-tools/target/Figtree-Bold.ttf wght=700
 ```

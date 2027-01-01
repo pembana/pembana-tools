@@ -276,8 +276,8 @@ If you used the standalone prototype, change imports from `fontinstance` to
 ## Command line
 
 From the module directory after a build, supply an unused output path.
-The examples below use the snapshot JAR from `main`. If you built the M1
-tag, replace `1.0.0-SNAPSHOT` with `1.0.0-M1` in the JAR name.
+The examples below use the M2 JAR. If you built `main`, replace
+`1.0.0-M2` with `1.0.0-SNAPSHOT` in the JAR name.
 
 The CLI accepts `tag=value` pairs, `--hvar` and optional byte limits.
 It checks the file size before reading and bounds the read itself.
@@ -285,7 +285,7 @@ For malformed fonts it prints the input path and format diagnostic to
 standard error and exits with status 1 before creating the output file.
 
 ```sh
-java -jar target/pembana-font-tools-1.0.0-SNAPSHOT.jar \
+java -jar target/pembana-font-tools-1.0.0-M2.jar \
     src/test/resources/fixtures/figtree/Figtree-Italic-Variable.woff2 \
     target/Figtree-BoldItalic.ttf wght=700 \
     --max-input-bytes=2097152 --max-decoded-bytes=8388608
@@ -315,7 +315,7 @@ Run from this module after building.
 Both modes include the work of decoding the input fonts in each batch.
 
 ```sh
-jar=target/pembana-font-tools-1.0.0-SNAPSHOT.jar
+jar=target/pembana-font-tools-1.0.0-M2.jar
 mkdir -p target/bench
 javac --release 21 -cp "$jar" -d target/bench \
     examples/org/pembana/tools/font/example/MeasureFigtree.java

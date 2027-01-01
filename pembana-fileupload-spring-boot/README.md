@@ -8,15 +8,14 @@ or later. The MVC library currently uses FileUpload `2.0.0-M5`, a milestone.
 
 ## Getting started
 
-Build the development version from the repository root with
-`./mvnw -pl pembana-fileupload-spring-boot -am clean install`. Add the
-dependency alongside `spring-boot-starter-webmvc` in your application.
+Add the starter alongside `spring-boot-starter-webmvc` in your application.
+It includes the MVC library.
 
 ```xml
 <dependency>
     <groupId>org.pembana.tools</groupId>
     <artifactId>pembana-fileupload-spring-boot</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
+    <version>1.0.0-M2</version>
 </dependency>
 ```
 

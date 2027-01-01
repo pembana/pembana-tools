@@ -25,9 +25,7 @@ control of the parser.
 ## Spring MVC setup
 
 Use Java 21 or later, Spring Framework 7.x and a Jakarta Servlet 6.1 host.
-Build this development version from the repository root with
-`./mvnw -pl pembana-fileupload-spring-mvc -am clean install`. Add the library
-to your MVC application. It brings in the Servlet 6 adapter for FileUpload
+Add the library to your MVC application. It brings in the Servlet 6 adapter for FileUpload
 `2.0.0-M5`, a milestone release. Keep the Spring modules aligned in your
 application and let the container supply the Servlet API.
 
@@ -35,7 +33,7 @@ application and let the container supply the Servlet API.
 <dependency>
     <groupId>org.pembana.tools</groupId>
     <artifactId>pembana-fileupload-spring-mvc</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
+    <version>1.0.0-M2</version>
 </dependency>
 ```
 
@@ -241,7 +239,7 @@ separately from later enhancements.
 | `5dbc1d7` | Import the [Spring Framework 5.3.39 sources](https://github.com/spring-projects/spring-framework/tree/v5.3.39/spring-web/src/main/java/org/springframework/web/multipart/commons). |
 | `9b6d949` | Import Spring’s [CommonsMultipartResolverTests.java](https://github.com/spring-projects/spring-framework/blob/v5.3.39/spring-web/src/test/java/org/springframework/web/multipart/commons/CommonsMultipartResolverTests.java). |
 | `7e0532a` | Port the implementation and tests to Spring Framework 7 and FileUpload 2. |
-| `9635aa8` | Correct the [lazy resolution test](src/test/java/org/pembana/tools/multipart/CommonsMultipartResolverTests.java#L150-L181). |
+| `9635aa8` | Correct the [lazy resolution test](src/test/java/org/pembana/tools/multipart/CommonsMultipartResolverTests.java#L152-L183). |
 | `420dac7` | Add custom storage, progress callbacks and request cleanup improvements. |
 
 ### Test compatibility
