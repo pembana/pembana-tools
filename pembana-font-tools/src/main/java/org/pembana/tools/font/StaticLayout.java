@@ -94,14 +94,11 @@ final class StaticLayout {
 	static void freeze(double[] values, Map<String, byte[]> tables) {
 		int[] coords = java.util.Arrays.stream(values).mapToInt((v) -> VariationUtils.round(v * 16384)).toArray();
 		for (String tag : new String[] { "GSUB", "GPOS" }) {
-			byte[] data = tables.get(tag);
-			if (data != null) {
-				try {
-					tables.put(tag, selectFeatures(data, coords));
-				}
-				catch (RuntimeException ex) {
-					throw FontFormatException.at(FontFormatException.Stage.INSTANTIATION, tag, ex);
-				}
+			try {
+				tables.computeIfPresent(tag, (key, data) -> selectFeatures(data, coords));
+			}
+			catch (RuntimeException ex) {
+				throw FontFormatException.at(FontFormatException.Stage.INSTANTIATION, tag, ex);
 			}
 		}
 		if (tables.containsKey("BASE")) {
